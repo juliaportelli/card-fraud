@@ -1,0 +1,20 @@
+{
+    "selected_threshold": 0.05,
+    "analyst_capacity_per_day": 30,
+    "review_cost_eur": 3.0,
+    "false_decline_cost_eur": 15.0,
+    "validation_alerts_per_day": 12.754098360655737,
+    "validation_cost": 20161.04,
+    "validation_no_model_cost": 90057.8,
+    "test_alerts": 2786,
+    "test_fraud_caught": 1792,
+    "test_fraud_missed": 656,
+    "test_false_alerts": 994,
+    "test_alerts_per_day": 7.612021857923497,
+    "test_days_over_capacity": 2,
+    "test_max_daily_alerts": 37,
+    "test_precision_at_threshold": 0.6432160804020101,
+    "test_recall_at_threshold": 0.7320261437908496,
+    "test_expected_cost": 94549.95000000001,
+    "test_no_model_cost": 373120.32
+}
