@@ -1,0 +1,41 @@
+{
+    "total_transactions": 5574282,
+    "total_features": 19,
+    "base_features": [
+        "amount",
+        "log_abs_amount",
+        "is_refund",
+        "hour",
+        "dow",
+        "use_chip",
+        "mcc",
+        "errors",
+        "has_error",
+        "merchant_state",
+        "card_type",
+        "card_brand",
+        "has_chip",
+        "credit_limit"
+    ],
+    "velocity_features": [
+        "secs_since_prev",
+        "card_txn_count_prior",
+        "amount_vs_card_mean_prior",
+        "new_merchant_for_client",
+        "n_24h_prior"
+    ],
+    "observed_feature_engineering_seconds": 4.7,
+    "zero_gap_transactions": 30432,
+    "feature_dataframe_memory_mb": 574.156168,
+    "tie_ordering_test": {
+        "card_id": 0,
+        "transactions_tested": 1397,
+        "affected_feature_values": {
+            "secs_since_prev": 28,
+            "card_txn_count_prior": 28,
+            "amount_vs_card_mean_prior": 28,
+            "new_merchant_for_client": 0,
+            "n_24h_prior": 28
+        }
+    }
+}
