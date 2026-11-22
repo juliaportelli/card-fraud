@@ -1,0 +1,4 @@
+split,labelled_transactions,fraud_transactions,fraud_rate
+training,773262,1537,0.0019876833466535276
+validation,156962,652,0.004153871637721232
+test,932762,2448,0.002624463689558537
