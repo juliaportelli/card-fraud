@@ -1,0 +1,37 @@
+{
+    "timestamp_utc": "2026-11-22T01:16:47.939408+00:00",
+    "git_commit": "fbe966af28ff24d4035651bb9e6e4d932fd4b73d",
+    "window_start": "2015-01-01 00:00:00",
+    "window_end_exclusive": "2019-01-01 00:00:00",
+    "total_transactions": 5574282,
+    "labelled_transactions": 3734869,
+    "unlabelled_transactions": 1839413,
+    "unlabelled_percentage": 32.99820497061325,
+    "fraudulent_transactions": 6438,
+    "legitimate_transactions": 3728431,
+    "fraud_percentage_among_labelled": 0.17237552374661602,
+    "unique_clients": 1214,
+    "unique_cards": 3711,
+    "dataframe_memory_mb": 756.396648,
+    "observed_initial_loading_seconds": 36,
+    "negative_amount_investigation": {
+        "total_negative_transactions": 272970,
+        "negative_percentage": 4.896953544869096,
+        "legitimate_negative": 183002,
+        "fraudulent_negative": 206,
+        "unlabelled_negative": 89762,
+        "mean_negative_amount": -102.29894951826208,
+        "median_negative_amount": -78.0,
+        "minimum_negative_amount": -500.0,
+        "zero_value_transactions": 4473
+    },
+    "additional_quirk_investigation": {
+        "duplicate_transaction_id_rows": 0,
+        "same_card_timestamp_rows": 60477,
+        "same_card_timestamp_percentage": 1.0849289648424676,
+        "same_timestamp_legitimate": 40440,
+        "same_timestamp_fraudulent": 103,
+        "same_timestamp_unlabelled": 19934,
+        "possible_opposite_amount_pairs": 8056
+    }
+}
