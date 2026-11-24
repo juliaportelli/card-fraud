@@ -1,0 +1,22 @@
+{
+    "timestamp_utc": "2026-11-24T21:09:02.759103+00:00",
+    "git_commit": "d1f52bac67adffdb2daeba26234448ac33ad3997",
+    "python_version": "3.12.3",
+    "environment": "new virtual environment in fresh Git clone",
+    "dataset_source": "shared local dataset from original project",
+    "tests_passed": 5,
+    "results": {
+        "base": {
+            "AUPRC (test)": 0.6544256994298038,
+            "ROC-AUC (test)": 0.9767331585448533,
+            "precision@capacity": 0.17413479052823316,
+            "recall@capacity": 0.7810457516339869
+        },
+        "base + velocity": {
+            "AUPRC (test)": 0.7806742448715134,
+            "ROC-AUC (test)": 0.9940749703090619,
+            "precision@capacity": 0.20081967213114754,
+            "recall@capacity": 0.9007352941176471
+        }
+    }
+}
