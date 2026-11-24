@@ -1,0 +1,11 @@
+{
+    "timestamp_utc": "2026-11-24T21:23:07.833977+00:00",
+    "test_type": "offline_vs_fastapi_prediction",
+    "model": "base + velocity",
+    "feature_count": 19,
+    "offline_score": 2.261678049912173e-05,
+    "api_score": 2.261678049912173e-05,
+    "absolute_difference": 0.0,
+    "tolerance": 1e-12,
+    "passed": true
+}

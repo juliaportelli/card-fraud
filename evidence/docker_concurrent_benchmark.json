@@ -1,0 +1,14 @@
+{
+    "timestamp_utc": "2026-11-24T22:14:40.142928+00:00",
+    "workload": "10 concurrent clients, repeated transaction",
+    "concurrency": 10,
+    "total_requests": 200,
+    "successful_requests": 200,
+    "failed_requests": 0,
+    "mean_latency_ms": 145.489,
+    "p95_latency_ms": 195.998,
+    "p99_latency_ms": 206.685,
+    "throughput_requests_per_second": 67.252,
+    "prediction_consistent": true,
+    "failure_examples": []
+}

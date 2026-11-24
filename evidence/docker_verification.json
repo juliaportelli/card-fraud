@@ -1,0 +1,11 @@
+{
+    "timestamp_utc": "2026-11-24T22:10:45.926498+00:00",
+    "docker_image": "card-fraud-api:0.2",
+    "image_size_bytes": 1254989969,
+    "image_size_mib": 1196.85,
+    "offline_score": 2.261678049912173e-05,
+    "docker_score": 2.261678049912173e-05,
+    "absolute_difference": 0.0,
+    "prediction_consistency_passed": true,
+    "test_scope": "one pre-engineered transaction"
+}

@@ -6,6 +6,11 @@ from dotenv import load_dotenv
 
 
 def project_root() -> Path:
+    configured = os.environ.get("CARD_FRAUD_PROJECT_ROOT")
+
+    if configured:
+        return Path(configured).expanduser().resolve()
+
     return Path(__file__).resolve().parents[2]
 
 
