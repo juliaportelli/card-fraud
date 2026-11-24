@@ -1,0 +1,30 @@
+project:
+  name: card-fraud
+  seed: 3217
+
+data:
+  window_start: "2015-01-01"
+  window_end: "2019-01-01"
+  train_end: "2015-11-01"
+  valid_end: "2016-01-01"
+  test_end: "2017-01-01"
+
+model:
+  n_estimators: 400
+  learning_rate: 0.05
+  num_leaves: 63
+  min_child_samples: 50
+  scale_pos_weight: 20
+  max_delta_step: 1.0
+  reg_lambda: 5.0
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  random_state: 3217
+  verbose: -1
+
+operations:
+  analyst_capacity_per_day: 30
+  review_cost_eur: 3.0
+  false_decline_cost_eur: 15.0
+  threshold: 0.05

@@ -1,0 +1,8 @@
+{
+    "timestamp_utc": "2026-11-24T20:15:37.882094+00:00",
+    "source_commit": "1b9876f6abc973e6eb32c1aed14591fbbe478498",
+    "transactions_compared": 5574282,
+    "features_compared": 19,
+    "values_and_dtypes_exact_match": true,
+    "comparison_method": "pandas.testing.assert_frame_equal"
+}

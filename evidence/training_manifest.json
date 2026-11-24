@@ -1,0 +1,37 @@
+{
+    "timestamp_utc": "2026-11-24T20:56:06.243402+00:00",
+    "seed": 3217,
+    "dataset_rows": 5574282,
+    "feature_count": 19,
+    "test_capacity": 10980,
+    "model_parameters": {
+        "n_estimators": 400,
+        "learning_rate": 0.05,
+        "num_leaves": 63,
+        "min_child_samples": 50,
+        "scale_pos_weight": 20,
+        "max_delta_step": 1.0,
+        "reg_lambda": 5.0,
+        "subsample": 0.8,
+        "subsample_freq": 1,
+        "colsample_bytree": 0.8,
+        "random_state": 3217,
+        "verbose": -1
+    },
+    "results": {
+        "base": {
+            "AUPRC (test)": 0.6544256994298038,
+            "ROC-AUC (test)": 0.9767331585448533,
+            "precision@capacity": 0.17413479052823316,
+            "recall@capacity": 0.7810457516339869,
+            "fit_s": 21.22433829307556
+        },
+        "base + velocity": {
+            "AUPRC (test)": 0.7806742448715134,
+            "ROC-AUC (test)": 0.9940749703090619,
+            "precision@capacity": 0.20081967213114754,
+            "recall@capacity": 0.9007352941176471,
+            "fit_s": 26.234638690948486
+        }
+    }
+}
