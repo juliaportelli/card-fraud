@@ -1,0 +1,10 @@
+
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: "card-fraud-api"
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "card-fraud-api:8000"

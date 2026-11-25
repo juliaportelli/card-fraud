@@ -1,0 +1,16 @@
+{
+    "timestamp_utc": "2026-11-25T22:26:42.332280+00:00",
+    "endpoint": "http://127.0.0.1:8002/predict",
+    "workload": "single client, sequential repeated transaction",
+    "warmup_requests": 20,
+    "measured_requests": 200,
+    "successful_requests": 200,
+    "mean_latency_ms": 14.405,
+    "median_latency_ms": 13.12,
+    "p95_latency_ms": 23.992,
+    "p99_latency_ms": 26.251,
+    "min_latency_ms": 7.779,
+    "max_latency_ms": 26.269,
+    "throughput_requests_per_second": 69.309,
+    "prediction_consistent": true
+}

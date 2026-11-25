@@ -10,7 +10,7 @@ import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = PROJECT_ROOT / "evidence"
-URL = "http://127.0.0.1:8001/predict"
+URL = "http://127.0.0.1:8002/predict"
 
 WARMUP_REQUESTS = 20
 MEASURED_REQUESTS = 200
@@ -69,7 +69,7 @@ report = {
     "prediction_consistent": True,
 }
 
-output = EVIDENCE / "docker_latency_benchmark.json"
+output = EVIDENCE / "docker_monitored_latency_benchmark.json"
 output.write_text(
     json.dumps(report, indent=4),
     encoding="utf-8",
