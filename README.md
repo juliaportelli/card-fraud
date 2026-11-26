@@ -2,31 +2,47 @@
 
 ## Project overview
 
-This project demonstrates a reproducible machine-learning pipeline for card-fraud detection using the Financial Transactions Dataset: Analytics.
+This project packages, serves and monitors the given card-fraud scoring model
+(Task 02) for ARI3217 — AI Enterprise Architectures and Transformation,
+University of Malta.
 
-The project was developed as part of ARI3217 — AI Enterprise Architectures and Transformation at the University of Malta.
+It includes a reusable Python package, automated tests, a FastAPI prediction
+service in a Docker container, PostgreSQL storage of every prediction, and a
+Prometheus and Grafana monitoring stack, all started with `docker compose`.
 
-The implementation includes a LightGBM fraud-scoring model, reusable Python package, automated tests, FastAPI prediction service and Docker container.
+## Data
+
+- **Source:** Kaggle, [Financial Transactions Dataset: Analytics](https://www.kaggle.com/datasets/computingvictor/transactions-fraud-datasets)
+  (`computingvictor/transactions-fraud-datasets`), licence Apache-2.0.
+  Synthetic (an IBM-generated card-transaction corpus); no real customers.
+- **Obtaining it:** place the raw files in `data/raw/`
+  (`transactions_data.csv`, `train_fraud_labels.json`, `cards_data.csv`,
+  `users_data.csv`, `mcc_codes.json`), or let `get_raw` download them with
+  `kagglehub`. Set `DATASETS_TASKS_DATA` in `.env` if the data lives elsewhere.
+  Raw and processed data are never committed. Checksums of the files used are
+  in `evidence/dataset_checksums.txt`.
+- **Window:** `WINDOW_START` 2015-01-01 to `WINDOW_END` 2019-01-01 (exclusive),
+  5,574,282 transactions.
+- **Splits (forward in time, labelled rows only):**
+  training Jan–Oct 2015, validation Nov–Dec 2015, test 2016.
+- **Production stream:** 2017–2018, plus the 33 % unlabelled rows, which are
+  scored but never trained on.
+- Card numbers, CVVs and expiry dates are dropped on load.
 
 ## Machine-learning approach
 
-The model uses 19 engineered features, including five historical transaction-velocity features.
+The given LightGBM model uses 19 features (14 base and 5 transaction-velocity
+features), packaged unchanged from the task notebook.
 
-The dataset is evaluated using chronological training, validation and test splits rather than a random split.
-
-Two LightGBM models are compared:
-
-- Base model
-- Base model with transaction-velocity features
-
-### Evaluation results
-
-| Metric | Base | Base + velocity |
+| Metric (test, 2016) | Base | Base + velocity |
 |---|---:|---:|
 | AUPRC | 0.654426 | 0.780674 |
 | ROC-AUC | 0.976733 | 0.994075 |
 | Precision at capacity | 0.174135 | 0.200820 |
 | Recall at capacity | 0.781046 | 0.900735 |
+
+Capacity: 30 alerts a day, 10,980 over 2016. The served model (base + velocity)
+flags a transaction for analyst review when its score is at least 0.05.
 
 ## Installation
 
@@ -35,13 +51,22 @@ Requires Python 3.12.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install --no-deps -e .
+python -m pip install -r requirements-dev.txt
+python -m pip install -e ".[dev]"
+cp env.example .env        # then set the passwords in .env
 ```
 
-The dataset must be obtained separately. Raw and processed datasets are excluded from Git.
+- `requirements.txt` pins only what the API image needs (used by the Dockerfile).
+- `requirements-dev.txt` pins the full development environment
+  (tests, notebooks, benchmarks).
 
-Set the dataset location using the `DATASETS_TASKS_DATA` environment variable when necessary.
+After adding a dependency to `pyproject.toml`, regenerate both:
+
+```bash
+python -m pip freeze --exclude-editable > requirements-dev.txt
+# requirements.txt: in a clean venv
+#   pip install -c requirements-dev.txt . && pip freeze --exclude-editable
+```
 
 ## Reproducing training
 
@@ -49,68 +74,88 @@ Set the dataset location using the `DATASETS_TASKS_DATA` environment variable wh
 card-fraud-train
 ```
 
-This command loads the dataset, constructs the original 19 features, creates chronological splits, trains both models and saves the evaluation results.
+Loads the window, builds the 19 features, creates the chronological splits,
+trains both models, and writes `models/packaged_*.joblib`,
+`evidence/packaged_model_results.csv` and `evidence/training_manifest.json`.
+It logs to stdout and exits with code 1 if anything fails.
 
 ## Automated tests
 
 ```bash
-python -m pytest tests/ -v
+python -m pytest
 ```
 
-The test suite covers data integrity, feature engineering, model evaluation and API behaviour.
+The suite covers data handling (missing labels, negative amounts), the
+features (as-of rule, no side effects, tied timestamps), training
+determinism, the API and the monitoring metrics. Tests that need the trained
+model are skipped until `card-fraud-train` has been run.
 
-Some API tests require locally generated model and evidence artefacts.
-
-## Running the API
-
-The FastAPI application accepts 19 pre-engineered transaction features.
+## Running the API on its own
 
 ```bash
 python -m uvicorn card_fraud.api:app --host 127.0.0.1 --port 8000
 ```
 
-The API exposes:
-
 - `GET /health` — health check
-- `POST /predict` — fraud-risk prediction
-
-The prediction endpoint uses the trained velocity model and an operating threshold of 0.05.
-
-## Docker deployment
-
-Build the Docker image:
+- `POST /predict` — fraud score for 19 pre-engineered features, with an
+  optional `transaction_id`
+- `GET /metrics` — Prometheus metrics
 
 ```bash
-docker build -t card-fraud-api:0.2 .
+curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
+     -d @evidence/api_test_request.json
 ```
 
-Start the container:
+## Running the full service with docker compose
+
+The model is not in Git, so train it once before building the image:
 
 ```bash
-docker run -d --name card-fraud-container -p 127.0.0.1:8001:8000 card-fraud-api:0.2
+card-fraud-train
+docker compose up -d --build
+docker compose ps
 ```
 
-Test the container:
+This starts four containers: `card-fraud-api` (image `card-fraud-api:0.3`,
+port 8002), `db` (PostgreSQL 18, no published port), `prometheus` (port 9090)
+and `grafana` (port 3000). `DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` are read
+from `.env`.
+
+Check the stored predictions:
 
 ```bash
-curl http://127.0.0.1:8001/health
+docker compose exec db psql -U fraud -d fraud \
+  -c "SELECT * FROM predictions ORDER BY id DESC LIMIT 5;"
 ```
 
-The Docker image includes the packaged application, trained model and categorical feature schema.
+Stop everything with `docker compose down` (add `-v` to delete the stored
+predictions as well, for example after changing `db/init.sql`).
 
-## Reproducibility
+## Monitoring
 
-A fresh Git clone was installed into a separate Python environment using Python 3.12.3.
+Open <http://localhost:3000> (user `admin`, password from `.env`). The
+**ARI3217 — Card Fraud Monitoring** dashboard and the Prometheus data source
+are provisioned from `monitoring/grafana/`, so nothing has to be set up by
+hand. It shows requests per second, p95 latency, review decisions and the
+transaction amount distribution.
 
-The five initial automated tests passed, and the original predictive metrics were reproduced.
+Generate realistic traffic by replaying real transactions (needs the data):
 
-The reproduction reused the original locally available dataset rather than independently downloading it.
+```bash
+# ordinary traffic: the 2016 test year
+python benchmarks/replay_traffic.py --year 2016 --rate 5 --duration 300
 
-An additional comparison confirmed that the local API and Docker container produce the same fraud score as the offline model for one prepared transaction.
+# drift run: 2017, when the fraud mechanism changes
+python benchmarks/replay_traffic.py --year 2017 --rate 5 --duration 300
+```
+
+Each run saves its latency (p50, p95, p99), throughput and review share to
+`evidence/replay_<year>_benchmark.json`.
 
 ## Performance evaluation
 
-The Dockerised prediction service was benchmarked locally.
+Earlier benchmarks repeated one pre-engineered transaction against the
+container:
 
 | Metric | Sequential requests | 10 concurrent requests |
 |---|---:|---:|
@@ -120,26 +165,30 @@ The Dockerised prediction service was benchmarked locally.
 | Throughput | 99.977 req/s | 67.252 req/s |
 | Failed requests | 0 | 0 |
 
-The benchmark used a single repeated pre-engineered transaction. It does not represent a sustained production workload.
+The Docker image (`card-fraud-api:0.2`) was approximately 1,196.85 MiB.
 
-The Docker image size was approximately 1,196.85 MiB.
+## Reproducibility
+
+A fresh Git clone was installed into a separate Python 3.12.3 environment;
+the tests passed and the original predictive metrics were reproduced
+(`evidence/fresh_copy_reproduction.json`). The reproduction reused the local
+dataset rather than downloading it again. The local API and the container
+give the same fraud score as the offline model for a prepared transaction.
 
 ## Limitations
 
-- The API requires pre-engineered features rather than raw transactions.
-- Historical velocity features require an external transaction-history mechanism in a real deployment.
-- The feature-based API has not been validated as a complete real-time authorisation system.
-- Benchmarking was performed in a local Docker environment.
-- Concurrent latency increased substantially compared with sequential requests.
-- Prediction logging, persistent monitoring and production-grade security controls require further implementation.
-- The cause of an earlier container exit code 255 has not been fully established.
-
-## Evidence
-
-Reproducibility, feature equivalence, prediction consistency and performance measurements are recorded in the `evidence/` directory.
+- The API takes pre-engineered features, not raw transactions; the velocity
+  features need a transaction-history mechanism (feature store) in a real
+  deployment, so training-serving consistency of feature construction is the
+  caller's responsibility.
+- Benchmarks ran in a local Docker environment.
+- Concurrent latency rises substantially compared with sequential requests.
+- The cause of an earlier container exit code 255 has not been fully
+  established.
 
 ## Responsible deployment
 
-The fraud-scoring model should support human review rather than automatically declining transactions without appropriate governance.
-
-Deployment should include privacy safeguards, model monitoring, auditability, clear explanations of limitations and procedures for managing incorrect fraud alerts.
+The model supports human review rather than automatically declining
+transactions. Deployment needs privacy safeguards, monitoring with the label
+delay handled explicitly, auditability, clear explanations of limitations and
+a procedure for incorrect fraud alerts.

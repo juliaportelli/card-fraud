@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "card-fraud"
-version = "0.1.0"
+version = "0.3.0"
 description = "Reproducible credit-card fraud scoring project for ARI3217"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,13 +15,18 @@ dependencies = [
     "scikit-learn",
     "PyYAML",
     "python-dotenv",
-    "joblib"
+    "joblib",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "prometheus-client>=0.20",
+    "psycopg[binary]>=3.2"
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "pytest-cov"
+    "pytest-cov",
+    "httpx"
 ]
 
 [project.scripts]

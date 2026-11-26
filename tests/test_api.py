@@ -10,6 +10,9 @@ from fastapi.testclient import TestClient
 from card_fraud.api import app
 from card_fraud.config import load_config
 from card_fraud.features import BASE, VELOCITY
+from conftest import requires_model
+
+pytestmark = requires_model
 
 
 CONFIG = load_config()

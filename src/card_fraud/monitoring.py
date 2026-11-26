@@ -1,4 +1,3 @@
-
 from prometheus_client import Counter, Histogram
 
 REQUEST_COUNT = Counter(
@@ -7,10 +6,16 @@ REQUEST_COUNT = Counter(
     ["method", "endpoint", "status"],
 )
 
+# Finer buckets around 5-100 ms, so the p95 estimated by Prometheus
+# is close to the p95 measured by the benchmarks.
 REQUEST_LATENCY = Histogram(
     "fraud_api_request_duration_seconds",
     "Fraud API HTTP request duration in seconds",
     ["endpoint"],
+    buckets=(
+        0.005, 0.01, 0.015, 0.02, 0.03, 0.05,
+        0.075, 0.1, 0.2, 0.5, 1.0, 2.5,
+    ),
 )
 
 PREDICTION_COUNT = Counter(

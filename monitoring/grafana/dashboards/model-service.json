@@ -18,13 +18,13 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": 1,
+  "id": null,
   "links": [],
   "panels": [
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "fg5elp5g94934a"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -105,7 +105,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "fg5elp5g94934a"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum(rate(fraud_api_requests_total{endpoint=\"/predict\"}[5m]))",
@@ -120,7 +120,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "fg5elp5g94934a"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -203,7 +203,11 @@
           "expr": "histogram_quantile(\r\n  0.95,\r\n  sum by (le) (\r\n    rate(fraud_api_request_duration_seconds_bucket{endpoint=\"/predict\"}[5m])\r\n  )\r\n)",
           "legendFormat": "__auto",
           "range": true,
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ],
       "title": "Fraud API — p95 Latency",
@@ -212,7 +216,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "fg5elp5g94934a"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -275,7 +279,11 @@
           "instant": true,
           "legendFormat": "{{decision}}",
           "range": false,
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ],
       "title": "Fraud Predictions — Review Decisions",
@@ -284,7 +292,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "fg5elp5g94934a"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -343,7 +351,11 @@
           "instant": true,
           "legendFormat": "__auto",
           "range": false,
-          "refId": "A"
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ],
       "title": "Fraud API — Transaction Amount Distribution",
@@ -364,5 +376,6 @@
   "timezone": "browser",
   "title": "ARI3217 — Card Fraud Monitoring",
   "uid": "16308474-167c-4806-bdd8-a50f5ddab72d",
-  "version": 6
+  "version": 6,
+  "refresh": "5s"
 }

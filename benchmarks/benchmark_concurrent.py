@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "evidence"
 
-URL = "http://127.0.0.1:8001/predict"
+URL = "http://127.0.0.1:8002/predict"
 CONCURRENCY = 10
 REQUESTS = 200
 

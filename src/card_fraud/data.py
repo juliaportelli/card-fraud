@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -6,6 +7,8 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as pc
 
+
+logger = logging.getLogger(__name__)
 
 KAGGLE_HANDLE = "computingvictor/transactions-fraud-datasets"
 
@@ -56,7 +59,9 @@ def load_window(
     cache = processed_dir / "fraud_2015_2018.parquet"
 
     if cache.exists():
-        return pd.read_parquet(cache)
+        tx = pd.read_parquet(cache)
+        logger.info("Loaded %d transactions from cache %s", len(tx), cache)
+        return tx
 
     t = time.time()
 
@@ -111,7 +116,7 @@ def load_window(
 
     tx.to_parquet(cache)
 
-    print(f"Loaded and cached in {time.time() - t:.0f}s")
+    logger.info("Loaded %d transactions and cached in %.0fs", len(tx), time.time() - t)
 
     return tx
 

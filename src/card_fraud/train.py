@@ -1,6 +1,8 @@
 
 import json
-import time
+import logging
+import os
+import sys
 from datetime import datetime, timezone
 
 import joblib
@@ -9,15 +11,18 @@ import pandas as pd
 from card_fraud.config import load_config
 from card_fraud.data import load_window, load_reference_tables
 from card_fraud.features import build_features, BASE, VELOCITY
+from card_fraud.logging_setup import setup_logging
 from card_fraud.model import fit_eval
 
+logger = logging.getLogger(__name__)
 
-def main():
+
+def run():
     config = load_config()
     paths = config["paths"]
     dates = config["data"]
 
-    print("Loading transactions...")
+    logger.info("Loading transactions")
 
     tx = load_window(
         raw_dir=paths["raw_dir"],
@@ -30,11 +35,11 @@ def main():
         paths["raw_dir"]
     )
 
-    print("Building original 19 features...")
+    logger.info("Building the original 19 features")
     X = build_features(tx, cards)
     y = tx["is_fraud"]
 
-    print("Creating chronological splits...")
+    logger.info("Creating chronological splits")
 
     is_lab = y.notna()
 
@@ -63,10 +68,9 @@ def main():
         * config["operations"]["analyst_capacity_per_day"]
     )
 
-    print(
-        f"Training: {tr.sum():,} | "
-        f"Validation: {va.sum():,} | "
-        f"Test: {te.sum():,}"
+    logger.info(
+        "Training: %d | Validation: %d | Test: %d",
+        tr.sum(), va.sum(), te.sum(),
     )
 
     models = {}
@@ -76,7 +80,7 @@ def main():
         ("base", BASE),
         ("base + velocity", BASE + VELOCITY),
     ]:
-        print(f"\nTraining {name}...")
+        logger.info("Training %s", name)
 
         model, p_valid, p_test, result = fit_eval(
             X=X,
@@ -95,8 +99,7 @@ def main():
 
     results = pd.DataFrame(evaluation).set_index("model")
 
-    print("\nPackaged model results:")
-    print(results.to_string())
+    logger.info("Packaged model results:\n%s", results.to_string())
 
     paths["model_dir"].mkdir(
         parents=True, exist_ok=True
@@ -136,7 +139,19 @@ def main():
     ).open("w", encoding="utf-8") as file:
         json.dump(manifest, file, indent=4)
 
-    print("\nModels and evidence saved successfully.")
+    logger.info("Models and evidence saved")
+
+
+
+def main():
+    """Entry point for card-fraud-train: exit code 1 on any failure."""
+    setup_logging(os.environ.get("LOG_LEVEL", "INFO"))
+
+    try:
+        run()
+    except Exception:
+        logger.exception("Training failed")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
