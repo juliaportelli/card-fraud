@@ -40,6 +40,8 @@ def git_commit(root):
 def run():
     t_start = time.time()
     config = load_config()
+    # Read the commit before training overwrites any tracked evidence files.
+    commit = git_commit(config["paths"]["project_root"])
     paths = config["paths"]
     dates = config["data"]
 
@@ -199,7 +201,7 @@ def run():
         "timestamp_utc": datetime.now(
             timezone.utc
         ).isoformat(),
-        "git_commit": git_commit(paths["project_root"]),
+        "git_commit": commit,
         "total_runtime_s": round(time.time() - t_start, 1),
         "seed": config["project"]["seed"],
         "dataset_rows": int(len(tx)),
