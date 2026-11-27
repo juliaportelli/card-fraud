@@ -1,10 +1,10 @@
 {
-    "timestamp_utc": "2026-11-24T21:09:02.759103+00:00",
-    "git_commit": "d1f52bac67adffdb2daeba26234448ac33ad3997",
+    "git_commit": "16d3abdd43ca2188d5a0b37ce23d18b775b0a063-dirty",
     "python_version": "3.12.3",
-    "environment": "new virtual environment in fresh Git clone",
-    "dataset_source": "shared local dataset from original project",
-    "tests_passed": 5,
+    "environment": "new virtual environment in fresh Git clone (/tmp/fresh)",
+    "dataset_source": "existing local dataset folder (data/ is not in Git)",
+    "total_runtime_s": 43.5,
+    "metrics_identical_to_project_run": true,
     "results": {
         "base": {
             "AUPRC (test)": 0.6544256994298038,
@@ -18,5 +18,11 @@
             "precision@capacity": 0.20081967213114754,
             "recall@capacity": 0.9007352941176471
         }
+    },
+    "operating_point": {
+        "threshold": 0.05,
+        "cost": 20161.04,
+        "no_model_cost": 90057.8,
+        "alerts_per_day": 12.754098360655737
     }
 }
