@@ -1,9 +1,9 @@
 {
-    "git_commit": "16d3abdd43ca2188d5a0b37ce23d18b775b0a063-dirty",
+    "git_commit": "3ad3ca4533852694fa2973bc68fc2c28c296fbfa",
     "python_version": "3.12.3",
     "environment": "new virtual environment in fresh Git clone (/tmp/fresh)",
     "dataset_source": "existing local dataset folder (data/ is not in Git)",
-    "total_runtime_s": 43.5,
+    "total_runtime_s": 40.7,
     "metrics_identical_to_project_run": true,
     "results": {
         "base": {
