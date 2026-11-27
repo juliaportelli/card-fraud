@@ -1,8 +1,11 @@
 
 import json
 import logging
+import math
 import os
+import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 import joblib
@@ -13,11 +16,29 @@ from card_fraud.data import load_window, load_reference_tables
 from card_fraud.features import build_features, BASE, VELOCITY
 from card_fraud.logging_setup import setup_logging
 from card_fraud.model import fit_eval
+from card_fraud.operating_point import choose_threshold
 
 logger = logging.getLogger(__name__)
 
 
+def git_commit(root):
+    """Current commit, so every number in the evidence traces to code."""
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=root, text=True, stderr=subprocess.DEVNULL,
+        ).strip()
+        return commit + ("-dirty" if dirty else "")
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def run():
+    t_start = time.time()
     config = load_config()
     paths = config["paths"]
     dates = config["data"]
@@ -97,7 +118,44 @@ def run():
         models[name] = model
         evaluation.append(result)
 
+        if name == "base + velocity":
+            p_valid_velocity = p_valid
+
     results = pd.DataFrame(evaluation).set_index("model")
+
+    # ---- operating point (notebook Section 5), chosen on validation ----
+    ops = config["operations"]
+    valid_dates = tx.loc[va, "date"]
+    valid_days = (valid_dates.max() - valid_dates.min()).days + 1
+
+    operating_point = choose_threshold(
+        p=p_valid_velocity,
+        yv=y.loc[va].astype(int).values,
+        amt=tx.loc[va, "amount"].abs().values,
+        days=valid_days,
+        capacity_per_day=ops["analyst_capacity_per_day"],
+        review_cost=ops["review_cost_eur"],
+        false_decline_cost=ops["false_decline_cost_eur"],
+    )
+
+    logger.info(
+        "Operating point: threshold %.2f, %.1f alerts/day, "
+        "cost EUR %.0f vs EUR %.0f with no model (validation)",
+        operating_point["threshold"],
+        operating_point["alerts_per_day"],
+        operating_point["cost"],
+        operating_point["no_model_cost"],
+    )
+
+    if not math.isclose(
+        operating_point["threshold"], float(ops["threshold"]), abs_tol=1e-9
+    ):
+        logger.warning(
+            "Chosen threshold %.2f differs from the served threshold %.2f "
+            "in config.yaml: update config.yaml and record why in an ADR",
+            operating_point["threshold"],
+            float(ops["threshold"]),
+        )
 
     logger.info("Packaged model results:\n%s", results.to_string())
 
@@ -122,10 +180,27 @@ def run():
         paths["evidence_dir"] / "packaged_model_results.csv"
     )
 
+    with (
+        paths["evidence_dir"] / "packaged_operating_point.json"
+    ).open("w", encoding="utf-8") as file:
+        json.dump(
+            {
+                "validation_days": int(valid_days),
+                "analyst_capacity_per_day": ops["analyst_capacity_per_day"],
+                "review_cost_eur": ops["review_cost_eur"],
+                "false_decline_cost_eur": ops["false_decline_cost_eur"],
+                **operating_point,
+            },
+            file,
+            indent=4,
+        )
+
     manifest = {
         "timestamp_utc": datetime.now(
             timezone.utc
         ).isoformat(),
+        "git_commit": git_commit(paths["project_root"]),
+        "total_runtime_s": round(time.time() - t_start, 1),
         "seed": config["project"]["seed"],
         "dataset_rows": int(len(tx)),
         "feature_count": int(len(BASE + VELOCITY)),

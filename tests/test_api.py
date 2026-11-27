@@ -1,22 +1,17 @@
+import copy
 import json
-from pathlib import Path
 
-import joblib
-import numpy as np
-import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from card_fraud.api import app
 from card_fraud.config import load_config
-from card_fraud.features import BASE, VELOCITY
 from conftest import requires_model
 
 pytestmark = requires_model
 
 
 CONFIG = load_config()
-COLUMNS = BASE + VELOCITY
 
 
 @pytest.fixture
@@ -50,61 +45,74 @@ def test_valid_prediction(client, valid_payload):
     assert isinstance(result["flag_for_review"], bool)
 
 
-def test_missing_feature_rejected(client, valid_payload):
-    valid_payload["features"].pop("amount")
+def test_reference_transaction_score_is_unchanged(client, valid_payload):
+    """Card 0's first 2015 transaction scores as it did offline
+    (evidence/api_prediction_consistency.json)."""
+    response = client.post("/predict", json=valid_payload)
+
+    assert response.json()["fraud_score"] == pytest.approx(
+        2.261678049912173e-05, rel=0, abs=1e-12
+    )
+
+
+@pytest.mark.parametrize("section, field", [
+    ("transaction", "amount"),
+    ("transaction", "timestamp"),
+    ("card", "card_brand"),
+    ("history", "n_24h_prior"),
+])
+def test_missing_field_rejected(client, valid_payload, section, field):
+    valid_payload[section].pop(field)
 
     response = client.post("/predict", json=valid_payload)
 
     assert response.status_code == 422
 
 
-def test_invalid_category_rejected(client, valid_payload):
-    valid_payload["features"]["card_brand"] = "Invalid Brand"
+@pytest.mark.parametrize("section, field, value", [
+    # derived features may not be sent: the API computes them itself
+    ("transaction", "log_abs_amount", 2.9),
+    ("transaction", "is_refund", 0),
+    ("transaction", "has_error", 0),
+    ("transaction", "hour", 11),
+    ("history", "unexpected", 1),
+])
+def test_unexpected_field_rejected(client, valid_payload, section, field, value):
+    valid_payload[section][field] = value
 
     response = client.post("/predict", json=valid_payload)
 
     assert response.status_code == 422
 
 
-def test_invalid_numeric_type_rejected(client, valid_payload):
-    valid_payload["features"]["amount"] = "not-a-number"
+@pytest.mark.parametrize("section, field, value", [
+    ("card", "card_brand", "Invalid Brand"),
+    ("transaction", "mcc", "0000"),
+    ("transaction", "errors", "Unknown Error"),
+    ("transaction", "amount", "not-a-number"),
+    ("transaction", "timestamp", "not-a-date"),
+    ("transaction", "timestamp", "2015-01-01T11:20:00+01:00"),
+    ("card", "has_chip", 1),
+    ("card", "credit_limit", -5),
+    ("history", "n_24h_prior", -5),
+    ("history", "secs_since_prev", -1.0),
+    ("history", "new_merchant_for_client", 2),
+])
+def test_invalid_value_rejected(client, valid_payload, section, field, value):
+    valid_payload[section][field] = value
 
     response = client.post("/predict", json=valid_payload)
 
     assert response.status_code == 422
 
 
-def test_api_matches_offline_model(client, valid_payload):
-    response = client.post("/predict", json=valid_payload)
+def test_refund_is_derived_from_the_amount(client, valid_payload):
+    """A negative amount is scored as a refund without the caller saying so:
+    is_refund and log_abs_amount come from the amount, as in training."""
+    refund = copy.deepcopy(valid_payload)
+    refund["transaction"]["amount"] = -17.4
 
-    assert response.status_code == 200
+    a = client.post("/predict", json=valid_payload).json()["fraud_score"]
+    b = client.post("/predict", json=refund).json()["fraud_score"]
 
-    schema = json.loads(
-        (
-            CONFIG["paths"]["evidence_dir"] / "feature_schema.json"
-        ).read_text(encoding="utf-8")
-    )
-
-    row = valid_payload["features"]
-    frame = pd.DataFrame([row], columns=COLUMNS)
-
-    for col in COLUMNS:
-        info = schema[col]
-        if info["dtype"] == "category":
-            frame[col] = pd.Categorical(
-                frame[col],
-                categories=info["categories"],
-            )
-        else:
-            frame[col] = frame[col].astype(info["dtype"])
-
-    model = joblib.load(
-        CONFIG["paths"]["model_dir"] / "packaged_velocity.joblib"
-    )
-
-    offline_score = float(model.predict_proba(frame)[0, 1])
-    api_score = response.json()["fraud_score"]
-
-    assert np.isclose(
-        api_score, offline_score, rtol=0, atol=1e-12
-    )
+    assert a != b

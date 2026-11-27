@@ -1,3 +1,15 @@
+"""The given model's 19 features (Task 02 notebook, Section 3).
+
+The base features are built by two small functions, ``transaction_features``
+and ``card_features``, which are used both by ``build_features`` (training)
+and by the API (serving). Training and serving therefore derive
+``log_abs_amount``, ``is_refund``, ``hour``, ``dow``, ``has_error`` and the
+mapped categories with the same code, so they cannot drift apart.
+
+The velocity features need the card's history. Offline they are computed by
+``build_features``; in production they would come from a feature store, so
+the API receives them as inputs.
+"""
 
 import numpy as np
 import pandas as pd
@@ -28,18 +40,26 @@ VELOCITY = [
     "n_24h_prior",
 ]
 
+# Raw fields each base-feature function needs.
+TRANSACTION_FIELDS = ["amount", "date", "use_chip", "mcc", "errors", "merchant_state"]
+CARD_FIELDS = ["card_type", "card_brand", "has_chip", "credit_limit"]
 
-def build_features(
-    tx: pd.DataFrame,
-    cards: pd.DataFrame,
-) -> pd.DataFrame:
-    """Reproduce the lecturer's original 19 features.
+# Columns that must never be model inputs (notebook Section 6, task C1):
+# client attributes that fingerprint the client or are protected, and
+# card_on_dark_web, which has no as-of date (leakage of unknown size).
+FORBIDDEN_FEATURES = [
+    "credit_score",
+    "yearly_income",
+    "total_debt",
+    "current_age",
+    "gender",
+    "card_on_dark_web",
+]
 
-    Requires transactions in their original card/date order.
-    """
+
+def transaction_features(tx: pd.DataFrame) -> pd.DataFrame:
+    """Base features from the transaction itself (notebook code, unchanged)."""
     X = pd.DataFrame(index=tx.index)
-
-    # ---- base ----
     X["amount"] = tx.amount
     X["log_abs_amount"] = np.log1p(tx.amount.abs())
     X["is_refund"] = (tx.amount < 0).astype(int)
@@ -54,16 +74,39 @@ def build_features(
         .replace("", "online/none")
         .astype("category")
     )
-    X["card_type"] = (
-        tx.card_id.map(cards.card_type).astype("category")
+    return X
+
+
+def card_features(card: pd.DataFrame) -> pd.DataFrame:
+    """Base features from the card's static record (notebook code, unchanged).
+
+    ``card`` holds the raw cards-table values for each transaction's card,
+    aligned with the transactions' index.
+    """
+    X = pd.DataFrame(index=card.index)
+    X["card_type"] = card.card_type.astype("category")
+    X["card_brand"] = card.card_brand.astype("category")
+    X["has_chip"] = card.has_chip.map({"YES": 1, "NO": 0})
+    X["credit_limit"] = card.credit_limit
+    return X
+
+
+def build_features(
+    tx: pd.DataFrame,
+    cards: pd.DataFrame,
+) -> pd.DataFrame:
+    """Reproduce the lecturer's original 19 features.
+
+    Requires transactions in their original card/date order.
+    """
+    # ---- base ----
+    card = pd.DataFrame(
+        {col: tx.card_id.map(cards[col]) for col in CARD_FIELDS},
+        index=tx.index,
     )
-    X["card_brand"] = (
-        tx.card_id.map(cards.card_brand).astype("category")
-    )
-    X["has_chip"] = (
-        tx.card_id.map(cards.has_chip).map({"YES": 1, "NO": 0})
-    )
-    X["credit_limit"] = tx.card_id.map(cards.credit_limit)
+    X = pd.concat(
+        [transaction_features(tx), card_features(card)], axis=1
+    )[BASE]
 
     # ---- velocity (tx is sorted by card_id, date) ----
     g = tx.groupby("card_id", sort=False)
@@ -98,12 +141,12 @@ def build_features(
         .astype("datetime64[s]")
         .astype(np.int64)
     )
-    card = tx.card_id.values
+    card_ids = tx.card_id.values
     n24 = np.zeros(len(tx))
 
     starts = np.r_[
         0,
-        np.flatnonzero(card[1:] != card[:-1]) + 1,
+        np.flatnonzero(card_ids[1:] != card_ids[:-1]) + 1,
         len(tx),
     ]
 
@@ -117,3 +160,15 @@ def build_features(
     X["n_24h_prior"] = n24
 
     return X
+
+
+def merchant_region(merchant_state: str) -> str:
+    """Monitoring label: online, US (two-letter state) or foreign merchant.
+
+    Same rule as the notebook's regime table (Section 2).
+    """
+    if merchant_state in ("", "online/none"):
+        return "online"
+    if len(merchant_state) == 2:
+        return "us"
+    return "foreign"

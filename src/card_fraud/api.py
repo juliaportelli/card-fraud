@@ -1,29 +1,36 @@
 import json
 import logging
-import math
 import os
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any
+from typing import Literal
 
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from card_fraud.config import load_config
 from card_fraud.db import save_prediction
-from card_fraud.features import BASE, VELOCITY
+from card_fraud.features import (
+    BASE,
+    VELOCITY,
+    card_features,
+    merchant_region,
+    transaction_features,
+)
 from card_fraud.logging_setup import setup_logging
 from card_fraud.monitoring import (
     INPUT_AMOUNT,
+    INPUT_TRANSACTIONS,
     PREDICTION_COUNT,
     REQUEST_COUNT,
     REQUEST_LATENCY,
+    SCORE,
 )
 
 setup_logging(os.environ.get("LOG_LEVEL", "INFO"))
@@ -43,14 +50,113 @@ prediction_logger.propagate = False
 # Set by compose to match the image tag; "dev" when run by hand.
 MODEL_VERSION = os.environ.get("MODEL_VERSION", "dev")
 
+COLUMNS = BASE + VELOCITY
+
+
+# ---- request schema --------------------------------------------------------
+# The caller sends raw values. The API derives every base feature itself with
+# the same functions as training (features.transaction_features and
+# features.card_features), so training and serving cannot disagree on, say,
+# log_abs_amount or has_error. Only the velocity features, which need the
+# card's history, are supplied: in production they come from a feature store.
+
+class Transaction(BaseModel):
+    """The transaction as the authorisation switch sees it (raw values)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: float = Field(allow_inf_nan=False)
+    # Local time of the authorisation, without a time zone, as in the data.
+    timestamp: datetime
+    use_chip: str
+    mcc: str
+    # Raw error string, "" when there was none (e.g. "Bad PIN").
+    errors: str = ""
+    # Two-letter US state or country name; "" for online transactions.
+    merchant_state: str = ""
+
+    @field_validator("timestamp")
+    @classmethod
+    def no_time_zone(cls, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            raise ValueError(
+                "timestamp must be local time without a time zone, "
+                "as in the training data"
+            )
+        return value
+
+
+class Card(BaseModel):
+    """The card's static record, as held in the cards table."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    card_type: str
+    card_brand: str
+    has_chip: Literal["YES", "NO"]
+    credit_limit: float = Field(ge=0, allow_inf_nan=False)
+
+
+class History(BaseModel):
+    """Velocity features from the card's history (feature store)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    secs_since_prev: float = Field(ge=0, allow_inf_nan=False)
+    card_txn_count_prior: int = Field(ge=0)
+    amount_vs_card_mean_prior: float = Field(ge=0, allow_inf_nan=False)
+    new_merchant_for_client: Literal[0, 1]
+    n_24h_prior: int = Field(ge=0)
+
 
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    features: dict[str, Any]
+    transaction: Transaction
+    card: Card
+    history: History
     # Optional caller ID, stored so that a prediction can later be
     # matched with its confirmed outcome (chargeback / label delay).
     transaction_id: str | None = None
+
+
+def make_features(request: PredictionRequest, schema: dict) -> pd.DataFrame:
+    """Build the model's 19-column row from a request, as in training.
+
+    Raises ValueError naming the field if a category was never seen in
+    training (the model would silently treat it as missing).
+    """
+    tx = pd.DataFrame([{
+        "amount": request.transaction.amount,
+        "date": pd.Timestamp(request.transaction.timestamp),
+        "use_chip": request.transaction.use_chip,
+        "mcc": request.transaction.mcc,
+        "errors": request.transaction.errors,
+        "merchant_state": request.transaction.merchant_state,
+    }])
+    card = pd.DataFrame([request.card.model_dump()])
+
+    frame = pd.concat(
+        [transaction_features(tx), card_features(card)], axis=1
+    )
+    for col, value in request.history.model_dump().items():
+        frame[col] = value
+    frame = frame[COLUMNS]
+
+    for col in COLUMNS:
+        info = schema[col]
+
+        if info["dtype"] == "category":
+            value = str(frame[col].iloc[0])
+            if value not in info["categories"]:
+                raise ValueError(f"Unknown category for {col}: {value!r}")
+            frame[col] = pd.Categorical(
+                [value], categories=info["categories"]
+            )
+        else:
+            frame[col] = frame[col].astype(info["dtype"])
+
+    return frame
 
 
 @asynccontextmanager
@@ -79,7 +185,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Card Fraud Scoring API",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -125,86 +231,31 @@ def health():
 
 @app.post("/predict")
 def predict(request: PredictionRequest):
-    features = request.features
-    schema = app.state.schema
-    columns = BASE + VELOCITY
-
-    missing = sorted(set(columns) - set(features))
-    extra = sorted(set(features) - set(columns))
-
-    if missing or extra:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "missing_features": missing,
-                "unexpected_features": extra,
-            },
-        )
-
-    row = {}
-
-    for col in columns:
-        value = features[col]
-        info = schema[col]
-
-        if info["dtype"] == "category":
-            allowed = info["categories"]
-
-            if not isinstance(value, str) or value not in allowed:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Invalid category for {col}",
-                )
-
-            row[col] = value
-
-        else:
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"{col} must be numeric",
-                )
-
-            if not math.isfinite(value):
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"{col} must be finite",
-                )
-
-            if info["dtype"].startswith(("int", "uint")):
-                if not float(value).is_integer():
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"{col} must be an integer",
-                    )
-
-            row[col] = value
-
-    frame = pd.DataFrame([row], columns=columns)
-
-    for col in columns:
-        info = schema[col]
-
-        if info["dtype"] == "category":
-            frame[col] = pd.Categorical(
-                frame[col],
-                categories=info["categories"],
-            )
-        else:
-            frame[col] = frame[col].astype(info["dtype"])
+    try:
+        frame = make_features(request, app.state.schema)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     score = float(app.state.model.predict_proba(frame)[0, 1])
 
     flag_for_review = score >= app.state.threshold
     decision = "review" if flag_for_review else "no_review"
-    amount = float(frame["amount"].iloc[0])
+    amount = float(request.transaction.amount)
+    use_chip = request.transaction.use_chip
+    region = merchant_region(request.transaction.merchant_state)
 
-    # Prometheus: prediction count by decision, and the input amount.
+    # Prometheus: predictions by decision, and the inputs and output
+    # watched for drift (amount, channel and merchant region, score).
     PREDICTION_COUNT.labels(
         model_version=MODEL_VERSION,
         decision=decision,
     ).inc()
     INPUT_AMOUNT.observe(amount)
+    INPUT_TRANSACTIONS.labels(
+        use_chip=use_chip,
+        merchant_region=region,
+    ).inc()
+    SCORE.observe(score)
 
     request_id = str(uuid.uuid4())
 
@@ -215,6 +266,8 @@ def predict(request: PredictionRequest):
         "transaction_id": request.transaction_id,
         "model_version": MODEL_VERSION,
         "amount": amount,
+        "use_chip": use_chip,
+        "merchant_region": region,
         "fraud_score": score,
         "threshold": app.state.threshold,
         "decision": decision,

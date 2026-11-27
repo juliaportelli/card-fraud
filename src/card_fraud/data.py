@@ -121,26 +121,27 @@ def load_window(
     return tx
 
 
+# Columns never read from the reference tables: card secrets and the
+# client's exact location. They are excluded at read time (usecols), so they
+# never enter memory, rather than being loaded and then dropped.
+CARD_SECRET_COLUMNS = ["card_number", "cvv", "expires"]
+USER_LOCATION_COLUMNS = ["address", "latitude", "longitude"]
+
+
 def load_reference_tables(raw_dir: Path):
-    """Load card, client and merchant reference tables."""
+    """Load card, client and merchant reference tables, without secrets."""
     cards = pd.read_csv(
-        get_raw("cards_data.csv", raw_dir)
+        get_raw("cards_data.csv", raw_dir),
+        usecols=lambda col: col not in CARD_SECRET_COLUMNS,
     ).set_index("id")
 
     users = pd.read_csv(
-        get_raw("users_data.csv", raw_dir)
+        get_raw("users_data.csv", raw_dir),
+        usecols=lambda col: col not in USER_LOCATION_COLUMNS,
     ).set_index("id")
 
     with open(get_raw("mcc_codes.json", raw_dir)) as f:
         mcc_names = json.load(f)
-
-    # Remove sensitive fields as in the original notebook.
-    cards = cards.drop(
-        columns=["card_number", "cvv", "expires"]
-    )
-    users = users.drop(
-        columns=["address", "latitude", "longitude"]
-    )
 
     for col in ["credit_limit"]:
         cards[col] = (

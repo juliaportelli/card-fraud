@@ -17,10 +17,10 @@ services:
 
   card-fraud-api:
     build: .
-    image: card-fraud-api:0.3
+    image: card-fraud-api:0.4
     restart: unless-stopped
     environment:
-      MODEL_VERSION: "0.3"
+      MODEL_VERSION: "0.4"
       LOG_LEVEL: INFO
       DATABASE_URL: postgresql://fraud:${DB_PASSWORD}@db:5432/fraud
     ports:

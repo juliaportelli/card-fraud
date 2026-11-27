@@ -1,5 +1,7 @@
 {
-    "timestamp_utc": "2026-11-24T20:56:06.243402+00:00",
+    "timestamp_utc": "2026-11-27T21:50:16.621560+00:00",
+    "git_commit": "930cb32c98dad58c3db630d57c4261bf173097dc-dirty",
+    "total_runtime_s": 48.4,
     "seed": 3217,
     "dataset_rows": 5574282,
     "feature_count": 19,
@@ -24,14 +26,14 @@
             "ROC-AUC (test)": 0.9767331585448533,
             "precision@capacity": 0.17413479052823316,
             "recall@capacity": 0.7810457516339869,
-            "fit_s": 21.22433829307556
+            "fit_s": 21.13410758972168
         },
         "base + velocity": {
             "AUPRC (test)": 0.7806742448715134,
             "ROC-AUC (test)": 0.9940749703090619,
             "precision@capacity": 0.20081967213114754,
             "recall@capacity": 0.9007352941176471,
-            "fit_s": 26.234638690948486
+            "fit_s": 22.059051990509033
         }
     }
 }

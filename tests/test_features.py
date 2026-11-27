@@ -99,3 +99,54 @@ def test_card_date_sort_keeps_tied_rows_in_id_order():
     ordered = tx.sort_values(["card_id", "date"]).reset_index(drop=True)
 
     assert ordered["id"].tolist() == [3, 1, 2, 4, 5]
+
+
+def test_no_forbidden_feature_is_a_model_input():
+    """Trap guard (task C1): client attributes that fingerprint the client
+    or are protected (gender, age, income ...) and the undated
+    card_on_dark_web must never be model inputs."""
+    from card_fraud.features import FORBIDDEN_FEATURES
+
+    assert set(FORBIDDEN_FEATURES).isdisjoint(BASE + VELOCITY)
+
+
+def test_build_features_ignores_forbidden_columns(tiny_tx, tiny_cards):
+    """Even if the tables carry them, the forbidden columns never reach X."""
+    from card_fraud.features import FORBIDDEN_FEATURES
+
+    cards = tiny_cards.assign(card_on_dark_web="Yes")
+    tx = tiny_tx.assign(gender="Female", credit_score=700)
+
+    features = build_features(tx, cards)
+
+    assert set(FORBIDDEN_FEATURES).isdisjoint(features.columns)
+
+
+def test_serving_and_training_share_the_base_feature_code(tiny_tx, tiny_cards):
+    """build_features' base columns are exactly transaction_features +
+    card_features, the functions the API calls: one implementation."""
+    from card_fraud.features import card_features, transaction_features
+
+    card = pd.DataFrame(
+        {c: tiny_tx.card_id.map(tiny_cards[c]) for c in
+         ["card_type", "card_brand", "has_chip", "credit_limit"]},
+        index=tiny_tx.index,
+    )
+    expected = pd.concat(
+        [transaction_features(tiny_tx), card_features(card)], axis=1
+    )[BASE]
+
+    pd.testing.assert_frame_equal(build_features(tiny_tx, tiny_cards)[BASE], expected)
+
+
+def test_derived_base_features(tiny_tx, tiny_cards):
+    tx = tiny_tx.assign(errors=["", "Bad PIN", ""], merchant_state=["", "VA", "Italy"])
+
+    features = build_features(tx, tiny_cards)
+
+    assert features["has_error"].tolist() == [0, 1, 0]
+    assert features["errors"].astype(str).tolist() == ["none", "Bad PIN", "none"]
+    assert features["merchant_state"].astype(str).tolist() == ["online/none", "VA", "Italy"]
+    assert features["hour"].tolist() == [10, 11, 12]
+    assert features["dow"].tolist() == [3, 3, 3]  # 1 January 2015 was a Thursday
+    assert features["has_chip"].tolist() == [1, 1, 1]

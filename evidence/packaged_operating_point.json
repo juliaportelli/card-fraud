@@ -1,0 +1,13 @@
+{
+    "validation_days": 61,
+    "analyst_capacity_per_day": 30,
+    "review_cost_eur": 3.0,
+    "false_decline_cost_eur": 15.0,
+    "threshold": 0.05,
+    "cost": 20161.04,
+    "alerts": 778,
+    "missed": 123,
+    "false_alerts": 249,
+    "alerts_per_day": 12.754098360655737,
+    "no_model_cost": 90057.8
+}

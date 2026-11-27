@@ -1,5 +1,5 @@
 {
-    "timestamp_utc": "2026-11-26T23:40:39.539128+00:00",
+    "timestamp_utc": "2026-11-27T22:10:05.824835+00:00",
     "endpoint": "http://127.0.0.1:8002/predict",
     "workload": "replay of 1500 real transactions sampled from 2017, target 5.0 requests/s",
     "year": 2017,
@@ -7,10 +7,10 @@
     "requests": 1500,
     "successful_requests": 1500,
     "failed_requests": 0,
-    "p50_latency_ms": 27.527,
-    "p95_latency_ms": 49.79,
-    "p99_latency_ms": 72.42,
-    "mean_latency_ms": 30.775,
+    "p50_latency_ms": 24.132,
+    "p95_latency_ms": 37.006,
+    "p99_latency_ms": 63.033,
+    "mean_latency_ms": 26.147,
     "throughput_requests_per_second": 5.003,
     "review_share": 0.00067,
     "failure_examples": []

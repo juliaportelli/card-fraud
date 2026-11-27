@@ -1,0 +1,9 @@
+# Store text files with LF line endings in Git, whatever the OS, so that
+# Windows checkouts do not show every file as modified.
+* text=auto
+*.sh text eol=lf
+
+# Binary files: never touch line endings or diff them as text.
+*.png binary
+*.joblib binary
+*.parquet binary

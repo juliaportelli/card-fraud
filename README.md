@@ -75,9 +75,16 @@ card-fraud-train
 ```
 
 Loads the window, builds the 19 features, creates the chronological splits,
-trains both models, and writes `models/packaged_*.joblib`,
-`evidence/packaged_model_results.csv` and `evidence/training_manifest.json`.
-It logs to stdout and exits with code 1 if anything fails.
+trains both models, chooses the operating point on the validation months
+(notebook Section 5: the cheapest threshold within the analysts' capacity),
+and writes `models/packaged_*.joblib`, `evidence/packaged_model_results.csv`,
+`evidence/packaged_operating_point.json` and `evidence/training_manifest.json`
+(with the Git commit and total runtime). It warns if the chosen threshold
+differs from the one served in `config/config.yaml`, logs to stdout and exits
+with code 1 if anything fails.
+
+Card numbers, CVVs, expiry dates and client addresses are excluded when the
+reference tables are read (`usecols`), so they are never loaded.
 
 ## Automated tests
 
@@ -85,10 +92,14 @@ It logs to stdout and exits with code 1 if anything fails.
 python -m pytest
 ```
 
-The suite covers data handling (missing labels, negative amounts), the
-features (as-of rule, no side effects, tied timestamps), training
-determinism, the API and the monitoring metrics. Tests that need the trained
-model are skipped until `card-fraud-train` has been run.
+The suite covers data handling (missing labels, negative amounts, card
+secrets never loaded), the features (as-of rule, no side effects, tied
+timestamps, forbidden trap features), the operating point and PSI, training
+determinism, the API, training-serving consistency and the monitoring
+metrics. Tests that need the trained model are skipped until
+`card-fraud-train` has been run, and the replay of real 2016 transactions
+through the API (`tests/test_serving_consistency.py`) is skipped when the
+dataset is not present.
 
 ## Running the API on its own
 
@@ -97,9 +108,33 @@ python -m uvicorn card_fraud.api:app --host 127.0.0.1 --port 8000
 ```
 
 - `GET /health` — health check
-- `POST /predict` — fraud score for 19 pre-engineered features, with an
-  optional `transaction_id`
+- `POST /predict` — fraud score for one transaction
 - `GET /metrics` — Prometheus metrics
+
+A request carries raw values, not features: the transaction as the
+authorisation switch sees it, the card's record from the cards table, and the
+five velocity features from the card's history (`evidence/api_test_request.json`):
+
+```json
+{
+  "transaction_id": "15473157",
+  "transaction": {"amount": 17.4, "timestamp": "2015-01-01T11:20:00",
+                  "use_chip": "Swipe Transaction", "mcc": "5812",
+                  "errors": "", "merchant_state": "VA"},
+  "card": {"card_type": "Credit", "card_brand": "Amex",
+           "has_chip": "YES", "credit_limit": 33900.0},
+  "history": {"secs_since_prev": 10000000.0, "card_txn_count_prior": 0,
+              "amount_vs_card_mean_prior": 17.4,
+              "new_merchant_for_client": 1, "n_24h_prior": 0}
+}
+```
+
+The API derives the base features (`log_abs_amount`, `is_refund`, `hour`,
+`dow`, `has_error`, the mapped categories) with the same functions as
+training, `transaction_features` and `card_features` in `features.py`, so the
+two cannot drift apart. It rejects, with status 422, missing or extra fields,
+categories never seen in training, a timestamp with a time zone and negative
+history values.
 
 ```bash
 curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
@@ -116,7 +151,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-This starts four containers: `card-fraud-api` (image `card-fraud-api:0.3`,
+This starts four containers: `card-fraud-api` (image `card-fraud-api:0.4`,
 port 8002), `db` (PostgreSQL 18, no published port), `prometheus` (port 9090)
 and `grafana` (port 3000). `DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` are read
 from `.env`.
@@ -136,8 +171,18 @@ predictions as well, for example after changing `db/init.sql`).
 Open <http://localhost:3000> (user `admin`, password from `.env`). The
 **ARI3217 — Card Fraud Monitoring** dashboard and the Prometheus data source
 are provisioned from `monitoring/grafana/`, so nothing has to be set up by
-hand. It shows requests per second, p95 latency, review decisions and the
-transaction amount distribution.
+hand. It shows:
+
+- the service: requests per second and p95 latency;
+- the output: share of transactions sent for review, mean and p95 fraud score;
+- the inputs: average amount and its distribution over the last 5 minutes,
+  the channel mix (chip, swipe, online) and the merchant region mix (online,
+  US, foreign).
+
+The channel and region panels matter for this dataset: from 2017 the fraud
+mechanism moves from online to chip at a foreign merchant while the amount
+distribution does not move at all (amount PSI 0.00), so the amount panels
+alone would miss the change.
 
 Generate realistic traffic by replaying real transactions (needs the data):
 
@@ -177,10 +222,11 @@ give the same fraud score as the offline model for a prepared transaction.
 
 ## Limitations
 
-- The API takes pre-engineered features, not raw transactions; the velocity
-  features need a transaction-history mechanism (feature store) in a real
-  deployment, so training-serving consistency of feature construction is the
-  caller's responsibility.
+- The five velocity features need the card's history, so the API receives
+  them from the caller; in a real deployment they would come from a
+  low-latency feature store. The base features are derived by the API itself.
+- A category never seen in training (a new MCC or merchant country) is
+  rejected rather than scored.
 - Benchmarks ran in a local Docker environment.
 - Concurrent latency rises substantially compared with sequential requests.
 - The cause of an earlier container exit code 255 has not been fully

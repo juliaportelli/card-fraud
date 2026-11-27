@@ -1,23 +1,24 @@
 {
-    "features": {
+    "transaction_id": "15473157",
+    "transaction": {
         "amount": 17.4,
-        "log_abs_amount": 2.91235066461494,
-        "is_refund": 0,
-        "hour": 11,
-        "dow": 3,
+        "timestamp": "2015-01-01T11:20:00",
         "use_chip": "Swipe Transaction",
         "mcc": "5812",
-        "errors": "none",
-        "has_error": 0,
-        "merchant_state": "VA",
+        "errors": "",
+        "merchant_state": "VA"
+    },
+    "card": {
         "card_type": "Credit",
         "card_brand": "Amex",
-        "has_chip": 1,
-        "credit_limit": 33900.0,
+        "has_chip": "YES",
+        "credit_limit": 33900.0
+    },
+    "history": {
         "secs_since_prev": 10000000.0,
         "card_txn_count_prior": 0,
         "amount_vs_card_mean_prior": 17.4,
         "new_merchant_for_client": 1,
-        "n_24h_prior": 0.0
+        "n_24h_prior": 0
     }
 }

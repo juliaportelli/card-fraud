@@ -26,21 +26,17 @@ import pandas as pd
 
 from card_fraud.config import load_config
 from card_fraud.data import load_reference_tables, load_window
-from card_fraud.features import BASE, VELOCITY, build_features
-
-COLUMNS = BASE + VELOCITY
-
-
-def to_json_value(value):
-    if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, float) and not np.isfinite(value):
-        return None
-    return value
+from card_fraud.features import build_features
+from card_fraud.payloads import request_bodies
 
 
 def sample_requests(year, n, seed):
-    """Build the 19 features with the package and sample n rows of one year."""
+    """Build features with the package and sample n transactions of one year.
+
+    Each request carries the raw transaction, the card's raw record and the
+    velocity features, exactly as a caller in production would send them;
+    the API derives the base features itself.
+    """
     config = load_config()
     paths = config["paths"]
     dates = config["data"]
@@ -61,17 +57,8 @@ def sample_requests(year, n, seed):
     rows = X.loc[in_year].sample(
         n=min(n, int(in_year.sum())), random_state=seed
     )
-    ids = tx.loc[rows.index, "id"]
 
-    return [
-        {
-            "transaction_id": str(int(tid)),
-            "features": {
-                col: to_json_value(rows.at[idx, col]) for col in COLUMNS
-            },
-        }
-        for idx, tid in zip(rows.index, ids)
-    ]
+    return request_bodies(tx, cards, X, rows.index)
 
 
 def main():
