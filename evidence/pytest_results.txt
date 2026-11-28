@@ -1,0 +1,15 @@
+.........................................................                [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /home/juliaportelli/ari3217/card-fraud/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_api.py: 7 warnings
+tests/test_features.py: 10 warnings
+tests/test_monitoring.py: 7 warnings
+tests/test_serving_consistency.py: 355 warnings
+  /home/juliaportelli/ari3217/card-fraud/src/card_fraud/features.py:67: Pandas4Warning: Series.dt.dayofweek is deprecated and will be removed in a future version. Use Series.dt.day_of_week instead.
+    X["dow"] = tx.date.dt.dayofweek
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+57 passed, 380 warnings in 20.68s
