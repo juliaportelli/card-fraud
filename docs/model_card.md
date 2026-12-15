@@ -83,11 +83,13 @@ On the frozen 2016 holdout, at the analysts' capacity (k = 10,980 alerts):
 
 ## Monitoring
 
-See `docs/monitoring_plan.md`. In short: PSI of the score, channel and
-merchant region against January–October 2015 (warning 0.10, alarm 0.25);
-alerts a day against capacity, in both directions; backfilled recall once
-labels are complete (60 days); the share of confirmed fraud that is online or
-foreign. Evidence: `evidence/drift_monthly.csv`,
+See `docs/monitoring_plan.md`. Over 2016–2018 the inputs (channel, merchant
+region, amount) never drifted (PSI below 0.002), while the model went blind in
+2017: this was concept drift. The earliest signal was the alert volume, which
+fell from about 11 a day to 3.2 in January 2017; recall could only confirm the
+failure about a year later, once labels returned. The plan therefore watches
+alerts a day (both directions), the score PSI, confirmed fraud volume and
+backfilled recall. Evidence: `evidence/drift_monthly.csv`,
 `evidence/drift_vs_recall.png`, MLflow experiment `card_fraud_monitoring`.
 
 ## Rollback
