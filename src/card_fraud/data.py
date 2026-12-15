@@ -83,7 +83,7 @@ def load_window(
 
     tx["date"] = pd.to_datetime(tx["date"])
 
-    tx["amount"] = parse_amounts(tx["amount"])
+    tx["amount"] = parse_amounts(tx["amount"]).abs()
 
     with open(get_raw("train_fraud_labels.json", raw_dir)) as f:
         labels = pd.Series(json.load(f)["target"])
