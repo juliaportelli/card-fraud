@@ -126,6 +126,30 @@ def gate_decision(value: float, base_value: float | None, gate: dict) -> tuple[b
     return (not reasons), reasons
 
 
+def track(config: dict, experiment: str, run_name: str, params: dict, metrics: dict,
+          tags: dict, artifact) -> str | None:
+    """Record a result in MLflow, so every number traces to a run (Entry 2 rule).
+    Never decides anything: if tracking is off or the server is down, the
+    result stands and only a warning is logged."""
+    uri = os.environ.get("MLFLOW_TRACKING_URI", config["mlflow"]["tracking_uri"])
+    if uri.lower() == "none":
+        return None
+    try:
+        import mlflow
+        mlflow.set_tracking_uri(uri)
+        mlflow.set_experiment(experiment)
+        with mlflow.start_run(run_name=run_name) as active:
+            mlflow.log_params(params)
+            mlflow.log_metrics({k: float(v) for k, v in metrics.items() if v == v})
+            mlflow.set_tags(tags)
+            mlflow.log_artifact(str(artifact))
+            logger.info("Recorded in MLflow as run %s (experiment %s)", active.info.run_id, experiment)
+            return active.info.run_id
+    except Exception as err:
+        logger.warning("Result not recorded in MLflow (%s): the gate decision is unaffected", err)
+        return None
+
+
 # ---- the two splits ------------------------------------------------------------
 
 def run_holdout(prep, config, columns):
@@ -272,6 +296,19 @@ def main(argv=None):
     out = evidence / f"gate_{args.split}.json"
     out.write_text(json.dumps(result, indent=4), encoding="utf-8")
     logger.info("Gate result written to %s", out)
+    track(
+        config, config["mlflow"]["experiment"] + "_gate", f"gate {args.split} {args.variant}",
+        params={"split": args.split, "variant": args.variant, "rows": int(len(y)),
+                "fraud": int(y.sum()), "capacity_k": int(k), "threshold_score": threshold,
+                "gate_metric": name, "gate_threshold": gate["threshold"],
+                "bootstrap_rounds": gate["bootstrap_rounds"]},
+        metrics={**{f"{m}": v for m, v in metrics.items()},
+                 **{f"base_{m}": v for m, v in base_metrics.items()},
+                 f"{name}_interval_low": low, f"{name}_interval_high": high},
+        tags={"git_commit": commit or "unknown", "holdout_sha256": actual,
+              "gate_passed": str(passed).lower(), "scored_on": label},
+        artifact=out,
+    )
 
     if args.split == "random":
         # The random split is for comparison only; it never blocks a release.

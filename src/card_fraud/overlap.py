@@ -133,6 +133,16 @@ def main():
     out = config["paths"]["evidence_dir"] / "card_overlap.json"
     out.write_text(json.dumps(result, indent=4), encoding="utf-8")
 
+    from card_fraud.evaluate import track
+    from card_fraud.train import git_commit
+    flat = {f"{split}_{k}": v for split in ("random_70_30", "forward_2016")
+            for k, v in result[split].items() if isinstance(v, (int, float))}
+    flat.update({f"burst_{k}": v for k, v in result["burstiness_2015_2016"].items()})
+    track(config, config["mlflow"]["experiment"] + "_gate", "card overlap",
+          params={"near_days": NEAR_DAYS, "variant": "velocity", "seed": seed},
+          metrics=flat, tags={"git_commit": git_commit(config["paths"]["project_root"]) or "unknown"},
+          artifact=out)
+
     r, f = result["random_70_30"], result["forward_2016"]
     near = f"share_within_{NEAR_DAYS}_days_of_training_fraud_on_same_card"
     print("\nTest frauds on a card that also has fraud in the training rows")

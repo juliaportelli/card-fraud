@@ -1,6 +1,6 @@
 {
-    "timestamp_utc": "2026-12-15T19:12:40.145185+00:00",
-    "git_commit": "05d59644efedbf90db8b57255e59c0afdaab8eda",
+    "timestamp_utc": "2026-12-15T23:09:05.007850+00:00",
+    "git_commit": "b26620f78502dfafa647b90260e5b5372816df7e-dirty",
     "split": "random",
     "variant": "velocity",
     "scored_on": "random 30 % of labelled 2015-2016 rows (558,896 rows, 1,354 fraud), k = 6,579 (same review share as the holdout)",
