@@ -1,0 +1,49 @@
+{
+    "timestamp_utc": "2026-12-15T19:12:40.145185+00:00",
+    "git_commit": "05d59644efedbf90db8b57255e59c0afdaab8eda",
+    "split": "random",
+    "variant": "velocity",
+    "scored_on": "random 30 % of labelled 2015-2016 rows (558,896 rows, 1,354 fraud), k = 6,579 (same review share as the holdout)",
+    "rows": 558896,
+    "fraud": 1354,
+    "capacity_k": 6579,
+    "threshold_score": 0.05,
+    "holdout_sha256": "ad22f1c227f30f07bd1bbbad3a2ad52532cca0595b5199cce33187273b229b21",
+    "gate": {
+        "metric": "precision_at_capacity",
+        "threshold": 0.174,
+        "must_beat_base": true,
+        "bootstrap_rounds": 1000,
+        "random_test_size": 0.3,
+        "passed": true,
+        "reasons": []
+    },
+    "metrics": {
+        "precision_at_capacity": 0.19744642042863658,
+        "recall_at_capacity": 0.9593796159527327,
+        "auprc": 0.8583427415510473,
+        "roc_auc": 0.9983515492963477,
+        "accuracy_at_threshold": 0.9930273252984455,
+        "alerts_at_threshold": 5095
+    },
+    "base_only_metrics": {
+        "precision_at_capacity": 0.1769265845873233,
+        "recall_at_capacity": 0.8596750369276218,
+        "auprc": 0.7592194389516133,
+        "roc_auc": 0.9899600147761884,
+        "accuracy_at_threshold": 0.9819966505396353,
+        "alerts_at_threshold": 11130
+    },
+    "no_skill_baselines": {
+        "precision_at_capacity_random_alerts": 0.002422633191148264,
+        "recall_at_capacity_random_alerts": 0.0117714208010077,
+        "accuracy_never_alert": 0.9975773668088518,
+        "auprc_random": 0.002422633191148264,
+        "fraud_rate": 0.002422633191148264
+    },
+    "interval_95": {
+        "metric": "precision_at_capacity",
+        "low": 0.18680270557835538,
+        "high": 0.2073263413892689
+    }
+}

@@ -1,0 +1,49 @@
+{
+    "timestamp_utc": "2026-12-15T19:10:40.021560+00:00",
+    "git_commit": "05d59644efedbf90db8b57255e59c0afdaab8eda",
+    "split": "holdout",
+    "variant": "velocity",
+    "scored_on": "frozen holdout 2016-01-01 to 2017-01-01 (932,762 labelled rows, 2,448 fraud)",
+    "rows": 932762,
+    "fraud": 2448,
+    "capacity_k": 10980,
+    "threshold_score": 0.05,
+    "holdout_sha256": "ad22f1c227f30f07bd1bbbad3a2ad52532cca0595b5199cce33187273b229b21",
+    "gate": {
+        "metric": "precision_at_capacity",
+        "threshold": 0.174,
+        "must_beat_base": true,
+        "bootstrap_rounds": 1000,
+        "random_test_size": 0.3,
+        "passed": true,
+        "reasons": []
+    },
+    "metrics": {
+        "precision_at_capacity": 0.20081967213114754,
+        "recall_at_capacity": 0.9007352941176471,
+        "auprc": 0.7806742448715134,
+        "roc_auc": 0.9940749703090619,
+        "accuracy_at_threshold": 0.9982310600131652,
+        "alerts_at_threshold": 2786
+    },
+    "base_only_metrics": {
+        "precision_at_capacity": 0.17413479052823316,
+        "recall_at_capacity": 0.7810457516339869,
+        "auprc": 0.6544256994298038,
+        "roc_auc": 0.9767331585448533,
+        "accuracy_at_threshold": 0.9912003276291272,
+        "alerts_at_threshold": 9494
+    },
+    "no_skill_baselines": {
+        "precision_at_capacity_random_alerts": 0.002624463689558537,
+        "recall_at_capacity_random_alerts": 0.011771491548755203,
+        "accuracy_never_alert": 0.9973755363104415,
+        "auprc_random": 0.002624463689558537,
+        "fraud_rate": 0.002624463689558537
+    },
+    "interval_95": {
+        "metric": "precision_at_capacity",
+        "low": 0.19316939890710383,
+        "high": 0.20910746812386158
+    }
+}
