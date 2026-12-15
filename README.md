@@ -71,17 +71,21 @@ python -m pip freeze --exclude-editable > requirements-dev.txt
 ## Reproducing training
 
 ```bash
-card-fraud-train
+card-fraud-train                    # the given model, recorded in MLflow
+card-fraud-train --write-evidence   # also rewrite the Entry 1 evidence files
 ```
 
 Loads the window, builds the 19 features, creates the chronological splits,
 trains both models, chooses the operating point on the validation months
 (notebook Section 5: the cheapest threshold within the analysts' capacity),
-and writes `models/packaged_*.joblib`, `evidence/packaged_model_results.csv`,
-`evidence/packaged_operating_point.json` and `evidence/training_manifest.json`
-(with the Git commit and total runtime). It warns if the chosen threshold
-differs from the one served in `config/config.yaml`, logs to stdout and exits
-with code 1 if anything fails.
+scores the frozen 2016 holdout, applies the gate, and writes
+`models/packaged_*.joblib`. With `--write-evidence` it also rewrites
+`evidence/packaged_model_results.csv`, `evidence/packaged_operating_point.json`
+and `evidence/training_manifest.json` (with the Git commit and total runtime);
+this is opt-in because a run that changes tracked files leaves the tree dirty,
+and a run from a dirty tree cannot be registered. It warns if the chosen
+threshold differs from the one served in `config/config.yaml`, logs to stdout
+and exits with code 1 if anything fails. See *Experiment tracking* below.
 
 Card numbers, CVVs, expiry dates and client addresses are excluded when the
 reference tables are read (`usecols`), so they are never loaded.
@@ -104,10 +108,14 @@ dataset is not present.
 ## Running the API on its own
 
 ```bash
-python -m uvicorn card_fraud.api:app --host 127.0.0.1 --port 8000
+MODEL_URI=models/packaged_velocity.joblib python -m uvicorn card_fraud.api:app --host 127.0.0.1 --port 8000
 ```
 
-- `GET /health` — health check
+`MODEL_URI` names the model: a local file, as here, or a registry alias such as
+`models:/card_fraud@champion` (the default, used by compose).
+
+- `GET /health` — liveness: the process is running
+- `GET /ready` — readiness: a model is loaded, and which version (503 until then)
 - `POST /predict` — fraud score for one transaction
 - `GET /metrics` — Prometheus metrics
 
@@ -143,18 +151,20 @@ curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
 
 ## Running the full service with docker compose
 
-The model is not in Git, so train it once before building the image:
+The image holds code only (Session 06). The API loads the registry's champion
+when it starts, so register a model and name a champion first (see
+*Experiment tracking*), then:
 
 ```bash
-card-fraud-train
-docker compose up -d --build
+make up                                      # db, mlflow and the API
+docker compose --profile monitoring up -d    # also Prometheus and Grafana
 docker compose ps
 ```
 
-This starts four containers: `card-fraud-api` (image `card-fraud-api:0.4`,
-port 8002), `db` (PostgreSQL 18, no published port), `prometheus` (port 9090)
-and `grafana` (port 3000). `DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` are read
-from `.env`.
+This starts `card-fraud-api` (image `card-fraud-api:<version>`, port 8002),
+`db` (PostgreSQL 18, no published port) and `mlflow` (port 5000); with the
+monitoring profile also `prometheus` (port 9090) and `grafana` (port 3000).
+`DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` are read from `.env`.
 
 Check the stored predictions:
 
@@ -165,6 +175,76 @@ docker compose exec db psql -U fraud -d fraud \
 
 Stop everything with `docker compose down` (add `-v` to delete the stored
 predictions as well, for example after changing `db/init.sql`).
+
+## The pipeline
+
+One command runs every check, in order, and stops at the first failure
+(Session 05). Each target can also be run on its own.
+
+| Target | What it does | Fails when |
+|---|---|---|
+| `make lint` | `ruff` checks the code (rule set pinned in `pyproject.toml`) | A rule is broken |
+| `make test` | `pytest` runs every test | Any test fails |
+| `make validate` | `card-fraud-validate`: the data contract (pandera) on the transaction window and the cards table, and the split check | A column, a quirk (refund sign, missing labels, card secrets) or the split is invalid |
+| `make gate` | `card-fraud-gate`: trains, scores the frozen 2016 holdout and applies the gate (ADR 0001) | Exit 1: below the threshold or no better than the base-only model; exit 2: the holdout changed; exit 3: no data |
+| `make build` | Builds `card-fraud-api:<version>` and `<version>-<commit>`, the version read from `pyproject.toml` | The image does not build |
+| `make ci` | All of the above | Any step fails |
+
+`make gate GATE_SPLIT=random` scores the notebook's random split (Trap 3) for
+comparison; it never blocks a release. Both write `evidence/gate_<split>.json`.
+
+The holdout is every labelled transaction of 2016. Its fingerprint (SHA-256 of
+the canonical id, date, label table) is in `config/config.yaml`, written once
+by `card-fraud-holdout freeze`; `card-fraud-holdout check` (or `make holdout`)
+verifies it.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs `make ci` on every push and pull request, on a
+fresh GitHub machine. The dataset is not in the repository: the workflow
+downloads it from Kaggle with `kagglehub`, using the repository secrets
+`KAGGLE_USERNAME` and `KAGGLE_KEY`, and caches it between runs. On a push to
+`main` that passes, it publishes the image to
+`ghcr.io/<owner>/card-fraud-api:<version>` and `:<version>-<commit>`. To
+release a new version, change `version` in `pyproject.toml` and push.
+
+`main` is protected: a pull request can only be merged when the `ci` check
+passes.
+
+## Experiment tracking and the registry
+
+MLflow (Session 06) runs as a compose service at http://localhost:5000, with
+its records in the `mlflow` database of the same PostgreSQL and its model files
+in a volume. Set `MLFLOW_TRACKING_URI=http://localhost:5000` in `.env`.
+
+```bash
+docker compose up -d db mlflow
+card-fraud-train                               # the given model
+card-fraud-train --variant base                # the gate's reference: tracked, never registered
+card-fraud-train --variant no-credit-limit     # task C1
+card-fraud-registry register                   # registers the last run, only if it passed the gate
+                                               # and came from committed code (or: make register)
+card-fraud-registry alias champion 1
+card-fraud-registry card 1 docs/model_card.md
+card-fraud-registry show
+```
+
+Every run records its parameters, its metrics on the holdout (and the base-only
+model's), the Git commit and whether the tree was dirty, the SHA-256 of the raw
+files and of the holdout, the gate decision, the feature schema and the model.
+
+**Rolling back:** `make champion V=<version>` moves the alias and restarts the
+API, which loads the champion at start-up. `/ready` and every stored prediction
+name the version being served.
+
+## Monitoring plan
+
+`card-fraud-drift` (or `make drift`) runs the frozen model over 2016–2018 and
+writes `evidence/drift_monthly.csv` and `evidence/drift_vs_recall.png`: PSI of
+the score, channel, merchant region and amount against the training months,
+next to precision and recall backfilled once labels are complete. The plan,
+its thresholds and the retraining trigger are in `docs/monitoring_plan.md`;
+the model card is `docs/model_card.md`; decisions are in `docs/decisions/`.
 
 ## Monitoring
 

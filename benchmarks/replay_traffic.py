@@ -22,7 +22,6 @@ from datetime import datetime, timezone
 
 import httpx
 import numpy as np
-import pandas as pd
 
 from card_fraud.config import load_config
 from card_fraud.data import load_reference_tables, load_window

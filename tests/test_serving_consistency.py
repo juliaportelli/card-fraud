@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from card_fraud.api import app
+from card_fraud.api import app, state
 from card_fraud.config import load_config
 from card_fraud.features import BASE, VELOCITY, build_features
 from card_fraud.payloads import request_bodies
@@ -33,7 +33,7 @@ def client():
 
 def offline_scores(X, index):
     """Score rows of build_features the way training evaluated them."""
-    model = app.state.model
+    model = state["model"]
     schema = app.state.schema
     frame = X.loc[index, COLUMNS].copy()
     for col in COLUMNS:

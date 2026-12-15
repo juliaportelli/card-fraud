@@ -16,21 +16,56 @@ services:
       retries: 10
 
   card-fraud-api:
-    build: .
-    image: card-fraud-api:0.4
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: card-fraud-api:${APP_VERSION:-dev}
     restart: unless-stopped
     environment:
-      MODEL_VERSION: "0.4"
+      APP_VERSION: ${APP_VERSION:-dev}
       LOG_LEVEL: INFO
       DATABASE_URL: postgresql://fraud:${DB_PASSWORD}@db:5432/fraud
+      # Session 06: serve the registry's champion. Move the alias and restart
+      # the API: that is a rollback (make champion V=...).
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_URI: models:/card_fraud@champion
+      MLFLOW_HTTP_REQUEST_MAX_RETRIES: "0"
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "5"
     ports:
       - "127.0.0.1:8002:8000"
     depends_on:
       db:
         condition: service_healthy
+      mlflow:
+        condition: service_started
 
+  # Session 06: the MLflow tracking server and model registry. Records in
+  # Postgres (database mlflow), model files in a volume.
+  mlflow:
+    build: ./mlflow
+    image: card-fraud-mlflow:3.17.2
+    restart: unless-stopped
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri postgresql://fraud:${DB_PASSWORD}@db:5432/mlflow
+      --artifacts-destination /mlartifacts
+      --allowed-hosts "localhost:*,127.0.0.1:*,mlflow:*"
+    environment:
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow-artifacts:/mlartifacts
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Monitoring starts only on request, to leave memory for MLflow:
+  #   docker compose --profile monitoring up -d
   prometheus:
     image: prom/prometheus:v3.4.2
+    profiles: [monitoring]
     restart: unless-stopped
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -41,6 +76,7 @@ services:
 
   grafana:
     image: grafana/grafana:12.0.2
+    profiles: [monitoring]
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: admin
@@ -55,3 +91,4 @@ services:
 
 volumes:
   db-data:
+  mlflow-artifacts:

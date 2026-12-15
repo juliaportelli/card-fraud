@@ -14,3 +14,6 @@ CREATE TABLE predictions (
 );
 
 CREATE INDEX predictions_transaction_id ON predictions (transaction_id);
+
+-- Session 06: MLflow keeps its runs and registry in a second database.
+CREATE DATABASE mlflow;

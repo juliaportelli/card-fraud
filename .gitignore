@@ -21,3 +21,7 @@ models/
 
 # Windows download metadata
 *:Zone.Identifier
+
+# MLflow local stores (the server keeps its records in Postgres)
+mlruns/
+mlartifacts/

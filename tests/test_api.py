@@ -116,3 +116,18 @@ def test_refund_is_derived_from_the_amount(client, valid_payload):
     b = client.post("/predict", json=refund).json()["fraud_score"]
 
     assert a != b
+
+
+def test_ready_reports_the_model_being_served(client):
+    """Readiness (Session 06): a model is loaded and named."""
+    response = client.get("/ready")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is True
+    assert body["model_version"] == "file:models/packaged_velocity.joblib"
+
+
+def test_prediction_names_its_model_version(client, valid_payload):
+    result = client.post("/predict", json=valid_payload).json()
+    assert result["model_version"] == "file:models/packaged_velocity.joblib"
+    assert "app_version" in result

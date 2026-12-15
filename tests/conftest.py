@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +7,10 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = PROJECT_ROOT / "models" / "packaged_velocity.joblib"
+
+# The API serves the registry's champion in production (Session 06). Tests
+# use the local model file instead, so they need no MLflow server.
+os.environ.setdefault("MODEL_URI", "models/packaged_velocity.joblib")
 
 # The trained model is not in Git (it is created by card-fraud-train),
 # so tests that need it are skipped on a fresh clone instead of failing.

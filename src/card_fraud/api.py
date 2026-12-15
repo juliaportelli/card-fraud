@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -10,7 +11,7 @@ from typing import Literal
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -47,10 +48,18 @@ if not prediction_logger.handlers:
 
 prediction_logger.propagate = False
 
-# Set by compose to match the image tag; "dev" when run by hand.
-MODEL_VERSION = os.environ.get("MODEL_VERSION", "dev")
+# The version of the code (the image), set by `make build` / compose from
+# pyproject.toml; "dev" when run by hand. The model's version comes from the
+# registry (Session 06, Stage 15): the image holds code only.
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
+
+# Which model to serve: the registry alias by default, or a local file for
+# working offline (tests use models/packaged_velocity.joblib).
+MODEL_URI = os.environ.get("MODEL_URI", "models:/card_fraud@champion")
 
 COLUMNS = BASE + VELOCITY
+
+state = {"model": None, "model_version": None, "columns": COLUMNS}
 
 
 # ---- request schema --------------------------------------------------------
@@ -120,8 +129,12 @@ class PredictionRequest(BaseModel):
     transaction_id: str | None = None
 
 
-def make_features(request: PredictionRequest, schema: dict) -> pd.DataFrame:
-    """Build the model's 19-column row from a request, as in training.
+def make_features(request: PredictionRequest, schema: dict,
+                  columns: list[str] = COLUMNS) -> pd.DataFrame:
+    """Build the model's input row from a request, as in training.
+
+    ``columns`` are the inputs of the model being served (19 for the given
+    model; fewer for a variant such as no-credit-limit).
 
     Raises ValueError naming the field if a category was never seen in
     training (the model would silently treat it as missing).
@@ -141,9 +154,9 @@ def make_features(request: PredictionRequest, schema: dict) -> pd.DataFrame:
     )
     for col, value in request.history.model_dump().items():
         frame[col] = value
-    frame = frame[COLUMNS]
+    frame = frame[columns]
 
-    for col in COLUMNS:
+    for col in columns:
         info = schema[col]
 
         if info["dtype"] == "category":
@@ -159,33 +172,75 @@ def make_features(request: PredictionRequest, schema: dict) -> pd.DataFrame:
     return frame
 
 
+def model_columns(model) -> list[str]:
+    """The inputs the model was trained on, in order."""
+    names = getattr(model, "feature_names_in_", None)
+    if names is None:
+        names = getattr(model, "feature_name_", None)
+    return list(names) if names is not None else list(COLUMNS)
+
+
+def load_model(uri: str, config: dict):
+    """Load the model named by uri. A registry alias is resolved to a
+    version first, so the API always knows exactly what it serves."""
+    if not uri.startswith("models:/"):
+        path = config["paths"]["project_root"] / uri if not os.path.isabs(uri) else uri
+        return joblib.load(path), f"file:{uri}"
+
+    import mlflow
+    import mlflow.lightgbm
+
+    mlflow.set_tracking_uri(
+        os.environ.get("MLFLOW_TRACKING_URI", config["mlflow"]["tracking_uri"])
+    )
+    name, alias = uri.removeprefix("models:/").split("@")
+    version = mlflow.MlflowClient().get_model_version_by_alias(name, alias).version
+    return mlflow.lightgbm.load_model(f"models:/{name}/{version}"), f"{name}/{version}"
+
+
+def _install(model, version):
+    state["model"], state["model_version"] = model, version
+    state["columns"] = model_columns(model)
+    logger.info("Serving %s (from %s, %d inputs), app version %s",
+                version, MODEL_URI, len(state["columns"]), APP_VERSION)
+
+
+def load_until_ready(uri: str, config: dict, wait: int = 5):
+    """Runs in the background, so /health answers at once. Retries until
+    the registry answers."""
+    while state["model"] is None:
+        try:
+            _install(*load_model(uri, config))
+        except Exception as err:  # registry down, no champion yet, ...
+            logger.warning("No model loaded yet, retrying in %d s: %s", wait, err)
+            time.sleep(wait)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config = load_config()
-
-    model_path = config["paths"]["model_dir"] / "packaged_velocity.joblib"
     schema_path = config["paths"]["evidence_dir"] / "feature_schema.json"
-
-    app.state.model = joblib.load(model_path)
 
     with schema_path.open("r", encoding="utf-8") as f:
         app.state.schema = json.load(f)
 
     app.state.threshold = float(config["operations"]["threshold"])
+    state["model"], state["model_version"] = None, None
 
-    logger.info(
-        "Model %s loaded from %s (threshold %.3f)",
-        MODEL_VERSION,
-        model_path,
-        app.state.threshold,
-    )
+    if MODEL_URI.startswith("models:/"):
+        # Alive at once; ready only when a model is loaded. Until then
+        # /ready and /predict answer 503.
+        threading.Thread(target=load_until_ready, args=(MODEL_URI, config), daemon=True).start()
+    else:
+        _install(*load_model(MODEL_URI, config))
 
+    logger.info("Threshold %.3f", app.state.threshold)
     yield
 
 
 app = FastAPI(
     title="Card Fraud Scoring API",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 
@@ -226,17 +281,29 @@ def metrics():
 
 @app.get("/health")
 def health():
+    """Liveness: is the process running?"""
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    """Readiness: can it do useful work? Only once a model is loaded."""
+    if state["model"] is None:
+        return JSONResponse(status_code=503, content={"ready": False, "model_version": None})
+    return {"ready": True, "model_version": state["model_version"], "app_version": APP_VERSION}
 
 
 @app.post("/predict")
 def predict(request: PredictionRequest):
+    if state["model"] is None:
+        raise HTTPException(status_code=503, detail="No model loaded")
+    model_version = state["model_version"]
     try:
-        frame = make_features(request, app.state.schema)
+        frame = make_features(request, app.state.schema, state["columns"])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    score = float(app.state.model.predict_proba(frame)[0, 1])
+    score = float(state["model"].predict_proba(frame)[0, 1])
 
     flag_for_review = score >= app.state.threshold
     decision = "review" if flag_for_review else "no_review"
@@ -247,7 +314,7 @@ def predict(request: PredictionRequest):
     # Prometheus: predictions by decision, and the inputs and output
     # watched for drift (amount, channel and merchant region, score).
     PREDICTION_COUNT.labels(
-        model_version=MODEL_VERSION,
+        model_version=model_version,
         decision=decision,
     ).inc()
     INPUT_AMOUNT.observe(amount)
@@ -264,7 +331,8 @@ def predict(request: PredictionRequest):
         "event": "fraud_prediction",
         "request_id": request_id,
         "transaction_id": request.transaction_id,
-        "model_version": MODEL_VERSION,
+        "model_version": model_version,
+        "app_version": APP_VERSION,
         "amount": amount,
         "use_chip": use_chip,
         "merchant_region": region,
@@ -283,14 +351,16 @@ def predict(request: PredictionRequest):
         fraud_score=score,
         threshold=app.state.threshold,
         decision=decision,
-        model_version=MODEL_VERSION,
+        model_version=model_version,
     )
 
     return {
         "fraud_score": score,
         "threshold": app.state.threshold,
         "flag_for_review": flag_for_review,
-        "model": "base + velocity",
-        "model_version": MODEL_VERSION,
+        "model": ("base + velocity" if state["columns"] == COLUMNS
+                  else f"variant with {len(state['columns'])} features"),
+        "model_version": model_version,
+        "app_version": APP_VERSION,
         "request_id": request_id,
     }

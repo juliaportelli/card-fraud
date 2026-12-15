@@ -1,0 +1,68 @@
+# Session 05, Stage 13: GitHub runs the same `make ci` you run on your laptop.
+#
+# The dataset (1.26 GB, Kaggle, Apache-2.0) is not in the repository. The run
+# downloads it with kagglehub, using a Kaggle API token stored as repository
+# secrets (Settings > Secrets and variables > Actions): KAGGLE_USERNAME and
+# KAGGLE_KEY. The raw download is kept between runs.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write   # lets the run's own token push to ghcr.io (used on main only)
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest   # a fresh machine, created for this run and thrown away after it
+    timeout-minutes: 45
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      MLFLOW_TRACKING_URI: none   # no tracking server in CI: the gate does not need one
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Only the raw download is cached. The parquet window is rebuilt on every
+      # run, so a change to the loading code (data.py) is always exercised.
+      - name: Cache the Kaggle download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kagglehub
+          key: kaggle-transactions-fraud-v1
+
+      - run: make install
+
+      - run: cp env.example .env   # placeholders only, never real secrets
+
+      - name: Image name in lowercase (registry names must be lowercase)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/card-fraud-api" >> "$GITHUB_ENV"
+
+      - run: make ci IMAGE="$IMAGE" SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+
+      - name: Keep the gate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-result
+          path: evidence/gate_holdout.json
+          if-no-files-found: ignore
+
+      # Only on main, and only if every step above passed: publish the image
+      # that was just built and checked.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: make publish IMAGE="$IMAGE"

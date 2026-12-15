@@ -16,8 +16,13 @@ COPY src/ ./src/
 RUN python -m pip install --no-cache-dir --no-deps .
 
 COPY config/ ./config/
-COPY models/packaged_velocity.joblib ./models/packaged_velocity.joblib
 COPY evidence/feature_schema.json ./evidence/feature_schema.json
+
+# Session 06, Stage 15: the image holds code only. The model comes from the
+# registry (models:/card_fraud@champion) when the API starts.
+# The code's version comes from pyproject.toml through `make build`; /ready reports it.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 
 RUN useradd --create-home appuser \
     && chown -R appuser:appuser /app

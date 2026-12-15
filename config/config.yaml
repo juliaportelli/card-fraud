@@ -5,6 +5,9 @@ project:
 data:
   window_start: "2015-01-01"
   window_end: "2019-01-01"
+  # Training window: null trains on every labelled row before train_end.
+  # Set a date (YYYY-MM-DD) to train on rows from that date only.
+  train_start: null
   train_end: "2015-11-01"
   valid_end: "2016-01-01"
   test_end: "2017-01-01"
@@ -28,3 +31,48 @@ operations:
   review_cost_eur: 3.0
   false_decline_cost_eur: 15.0
   threshold: 0.05
+
+# The frozen holdout (Session 05): every labelled transaction of 2016, the
+# forward-in-time test year of the task card. Cut once, never trained on,
+# never used to choose anything. Its fingerprint is the SHA-256 of the
+# canonical table (id, date, is_fraud), sorted by id: it does not depend on
+# file formats or library versions. If it no longer matches, the gate refuses
+# to run (exit code 2). Written once by `card-fraud-holdout freeze`.
+holdout:
+  start: "2016-01-01"
+  end: "2017-01-01"
+  sha256: ""
+
+# The quality gate (Session 05). Decision recorded in
+# docs/decisions/0001-gate-metric-and-threshold.md.
+# Metrics available: precision_at_capacity, recall_at_capacity, auprc,
+# roc_auc, accuracy_at_threshold.
+gate:
+  metric: "precision_at_capacity"
+  # Floor: the base-only model's precision at capacity on 2016
+  # (0.17413 at commit 6ce3ade, evidence/training_manifest.json).
+  threshold: 0.174
+  # The candidate must also beat the base-only model trained in the same run:
+  # a model that is no better than the simpler one does not ship.
+  must_beat_base: true
+  bootstrap_rounds: 1000
+  # Trap 3 of the notebook: the labelled 2015-2016 rows shuffled 70/30.
+  random_test_size: 0.3
+
+# MLflow (Session 06). MLFLOW_TRACKING_URI in .env overrides tracking_uri;
+# MLFLOW_TRACKING_URI=none trains without tracking (CI, image builds).
+mlflow:
+  tracking_uri: "http://localhost:5000"
+  experiment: "card_fraud"
+  model_name: "card_fraud"
+
+# Monitoring (Sessions 04 and 06). Proposed thresholds, justified in
+# docs/monitoring_plan.md from evidence/drift_monthly.csv.
+monitoring:
+  reference_start: "2015-01-01"
+  reference_end: "2015-11-01"
+  stream_start: "2016-01-01"
+  stream_end: "2019-01-01"
+  psi_warning: 0.10
+  psi_alarm: 0.25
+  label_delay_days: 60

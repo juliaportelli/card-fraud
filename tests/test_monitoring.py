@@ -1,11 +1,10 @@
 
 import json
-import logging
 
 import pytest
 from fastapi.testclient import TestClient
 
-from card_fraud.api import MODEL_VERSION, app
+from card_fraud.api import app, state
 from card_fraud.monitoring import (
     REQUEST_COUNT,
     REQUEST_LATENCY,
@@ -93,7 +92,7 @@ def test_prediction_logging(client):
     log_record = json.loads(mock_info.call_args.args[0])
 
     assert log_record["event"] == "fraud_prediction"
-    assert log_record["model_version"] == MODEL_VERSION
+    assert log_record["model_version"] == state["model_version"]
     assert log_record["decision"] == "no_review"
     assert "timestamp_utc" in log_record
     assert "request_id" in log_record
@@ -118,14 +117,14 @@ def test_prediction_counter_increases(client):
     )
 
     before = PREDICTION_COUNT.labels(
-        model_version=MODEL_VERSION,
+        model_version=state["model_version"],
         decision="no_review",
     )._value.get()
 
     response = client.post("/predict", json=payload)
 
     after = PREDICTION_COUNT.labels(
-        model_version=MODEL_VERSION,
+        model_version=state["model_version"],
         decision="no_review",
     )._value.get()
 
