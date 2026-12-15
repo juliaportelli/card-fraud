@@ -41,8 +41,7 @@ operations:
 holdout:
   start: "2016-01-01"
   end: "2017-01-01"
-  sha256: ""
-
+  sha256: "ad22f1c227f30f07bd1bbbad3a2ad52532cca0595b5199cce33187273b229b21"
 # The quality gate (Session 05). Decision recorded in
 # docs/decisions/0001-gate-metric-and-threshold.md.
 # Metrics available: precision_at_capacity, recall_at_capacity, auprc,
