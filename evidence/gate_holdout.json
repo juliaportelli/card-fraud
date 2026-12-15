@@ -1,6 +1,6 @@
 {
-    "timestamp_utc": "2026-12-15T19:10:40.021560+00:00",
-    "git_commit": "05d59644efedbf90db8b57255e59c0afdaab8eda",
+    "timestamp_utc": "2026-12-15T23:07:31.822809+00:00",
+    "git_commit": "b26620f78502dfafa647b90260e5b5372816df7e-dirty",
     "split": "holdout",
     "variant": "velocity",
     "scored_on": "frozen holdout 2016-01-01 to 2017-01-01 (932,762 labelled rows, 2,448 fraud)",
