@@ -2,7 +2,6 @@ annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 cachetools==7.3.6
-card-fraud @ file:///home/juliaportelli/ari3217/card-fraud
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.2
