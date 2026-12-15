@@ -1,0 +1,35 @@
+{
+    "near_days": 7,
+    "burstiness_2015_2016": {
+        "fraud_rows": 4637,
+        "fraudulent_cards": 1255,
+        "frauds_per_card_median": 3.0,
+        "frauds_per_card_mean": 3.694820717131474,
+        "share_cards_with_2plus_frauds": 0.796812749003984,
+        "span_days_median_cards_2plus": 0.0
+    },
+    "random_70_30": {
+        "test_frauds": 1354,
+        "test_fraud_cards": 775,
+        "seen_card_frauds": 1212,
+        "share_on_card_with_training_fraud": 0.8951255539143279,
+        "share_within_7_days_of_training_fraud_on_same_card": 0.8404726735598228,
+        "recall_at_capacity_seen_cards": 0.9628712871287128,
+        "frauds_seen_cards": 1212,
+        "recall_at_capacity_unseen_cards": 0.9295774647887324,
+        "frauds_unseen_cards": 142,
+        "capacity_k": 6579
+    },
+    "forward_2016": {
+        "test_frauds": 2448,
+        "test_fraud_cards": 938,
+        "seen_card_frauds": 187,
+        "share_on_card_with_training_fraud": 0.0763888888888889,
+        "share_within_7_days_of_training_fraud_on_same_card": 0.0,
+        "recall_at_capacity_seen_cards": 0.9358288770053476,
+        "frauds_seen_cards": 187,
+        "recall_at_capacity_unseen_cards": 0.8978328173374613,
+        "frauds_unseen_cards": 2261,
+        "capacity_k": 10980
+    }
+}
