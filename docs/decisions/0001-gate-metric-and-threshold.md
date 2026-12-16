@@ -1,9 +1,13 @@
 # ADR 0001: Gate metric and threshold
 
 - **Status:** Proposed. [TO CONFIRM: change to "Accepted" once you agree with every line]
-- **Date:** [FILL]
+- **Date:** [FILL: the day you accept it]
 - **Decision owner:** Julia Portelli (model owner)
-- **Evidence:** `evidence/gate_holdout.json`, `evidence/gate_random.json`, `evidence/training_manifest.json`, MLflow runs [FILL run IDs]
+- **Evidence:** `evidence/gate_holdout.json`, `evidence/gate_random.json`,
+  `evidence/card_overlap.json`, `evidence/training_manifest.json`; MLflow
+  experiment `card_fraud_gate`, runs `95a0a10b9a5b4761931c2799a5a0bc58`
+  (holdout), `767b46e44f9541f08be99146f5030c88` (random split) and
+  `2f787b3b6a414f23a1e48fcae40fb383` (card overlap), all at commit `b26620f`
 
 ## Context
 
@@ -13,30 +17,57 @@ frozen. Both the metric and the threshold are business choices, and they are
 recorded here before any model is judged against them.
 
 The frozen holdout is every labelled transaction of 2016: 932,762 rows,
-2,448 fraud (0.26 %), fingerprint `[FILL from config.yaml]`. The analysts can
-review 30 alerts a day, so the capacity over 2016 is k = 10,980 alerts.
+2,448 fraud (0.26 %), fingerprint
+`ad22f1c227f30f07bd1bbbad3a2ad52532cca0595b5199cce33187273b229b21`
+(commit `05d5964`). The analysts can review 30 alerts a day, so the capacity
+over 2016 is k = 10,980 alerts.
 
 ## Options considered
 
 All numbers are on the 2016 holdout for the given model (base + velocity) and
-the base-only model, from `evidence/gate_holdout.json` [FILL: check they match
-Entry 1].
+the base-only model, from `evidence/gate_holdout.json`. They match Entry 1
+exactly (precision at capacity 0.2008, recall 0.9007, AUPRC 0.7807).
 
 | Metric | Given model | Base-only | No-skill baseline | What it would let through |
 |---|---:|---:|---:|---|
-| Accuracy at threshold 0.05 | [FILL] | [FILL] | 0.9974 (never alert) | A model that never alerts scores 99.74 %: accuracy cannot see fraud at 0.26 %. Rejected. |
-| ROC-AUC | 0.994 | 0.977 | 0.5 | Flattering and barely moves between models (the notebook's warning); ranks the 99.7 % legitimate rows, not the top of the queue. Rejected. |
-| AUPRC | 0.781 | 0.654 | 0.0026 | Measures the ranking at every cut-off. A model can keep its AUPRC while the top 30 a day get worse, because it says nothing about where the analysts' capacity cuts. Reported, not gated. |
-| Recall at capacity | 0.901 | 0.781 | 0.012 | What the fraud team cares about most, but it can be raised by changing who is in the top k without the analysts seeing better cases. |
-| **Precision at capacity (k = 10,980)** | **0.201** | **0.174** | **0.0026** | What the analysts experience: the share of the 30 cases a day that are fraud. With k fixed by capacity, precision and recall move together (recall = precision × k / frauds), so gating on one also protects the other. |
+| Accuracy at threshold 0.05 | 0.9982 | 0.9912 | 0.9974 (never alert) | A model that never alerts scores 0.9974. The base-only model, which catches 78 % of fraud at capacity, scores *lower* than doing nothing. Accuracy cannot see fraud at 0.26 %. Rejected. |
+| ROC-AUC | 0.9941 | 0.9767 | 0.5 | Flattering and barely moves between models (the notebook's warning); it ranks the 99.7 % legitimate rows, not the top of the queue. Rejected. |
+| AUPRC | 0.7807 | 0.6544 | 0.0026 | Measures the ranking at every cut-off, most of which the analysts never reach. It says nothing about where their capacity cuts. Reported, not gated. |
+| Recall at capacity | 0.9007 | 0.7810 | 0.0118 | The share of fraud caught within capacity. At a fixed k it moves exactly with precision (below), so it would make the same decisions; it differs in what it reports. |
+| **Precision at capacity (k = 10,980)** | **0.2008** | **0.1741** | **0.0026** | What the analysts experience: the share of the 30 cases a day that are fraud. |
 
-Bootstrap 95 % interval for precision at capacity: [FILL low] to [FILL high]
-(1,000 resamples of the holdout). [TO CONFIRM: is the interval narrower than
-the 0.027 gap between the two models? If it is, the gate can tell them apart.]
+Two properties of the chosen metric, found while running it:
 
-The random split (notebook Trap 3, 70/30 of labelled 2015–2016 rows) gives
-precision at capacity [FILL] against [FILL] on the forward holdout: [TO
-CONFIRM: the gap and what explains it].
+- **It moves with recall.** At a fixed k, recall = precision × k / frauds, so
+  gating on precision also protects recall.
+- **It has a ceiling.** With 2,448 frauds and 10,980 alerts, precision at
+  capacity cannot exceed 2,448 / 10,980 = 0.223. The model reaches 0.2008,
+  90 % of the ceiling (its recall). A 0.20 is therefore near the best possible
+  here, not a weak score.
+
+Bootstrap 95 % interval for precision at capacity: **0.1932 to 0.2091**
+(1,000 resamples of the holdout). The base-only model's 0.1741 lies below the
+interval's lower bound, and the gap between the models (0.027) is wider than
+the interval (0.016). [TO CONFIRM: what this means for whether the gate can
+tell the two models apart.]
+
+**Random split (notebook Trap 3, 70/30 of labelled 2015–2016 rows), for
+comparison only:**
+
+| Given model | Random 70/30 | Forward 2016 |
+|---|---:|---:|
+| Precision at capacity | 0.1974 | 0.2008 |
+| Recall at capacity | 0.9594 | 0.9007 |
+| AUPRC | 0.8583 | 0.7807 |
+| Ceiling of precision at capacity (frauds / k) | 1,354 / 6,579 = 0.206 | 0.223 |
+
+On recall and AUPRC the random split flatters the model; on precision at
+capacity it does not, because each split has a different ceiling.
+`evidence/card_overlap.json`: 89.5 % of the random split's test frauds are on
+a card that also has fraud in its training rows (84.0 % within 7 days),
+against 7.6 % (0.0 %) for the forward split; 80 % of fraudulent cards have two
+or more frauds, with a median span of 0 days. [TO CONFIRM: your explanation of
+the gap, and what it means for the gate's choice of a forward holdout.]
 
 ## Decision
 
@@ -51,8 +82,12 @@ conditions, both required:
    for its velocity features, but is no better than the 14-feature model
    without one, does not ship.
 
-[TO CONFIRM: why a fixed floor *and* a relative rule, rather than one of them.
-Suggested reasoning to check against your own view: the floor protects
+Today the two conditions coincide (floor 0.174, base-only 0.1741). They part
+when both models move together.
+
+[TO CONFIRM: why precision rather than recall at capacity, given that they
+move together; and why a fixed floor *and* a relative rule, rather than one of
+them. Suggested reasoning to check against your own view: the floor protects
 against a run where both models degrade together; the relative rule protects
 against a change that quietly removes what the velocity features add.]
 
@@ -62,7 +97,9 @@ against a change that quietly removes what the velocity features add.]
 - **Gating on expected cost** (€ per day at the chosen threshold): it is the
   number the business wants, but it rests on `FALSE_DECLINE_COST_EUR`, which
   nobody can measure well (task C3). Gating on it would let an assumption
-  block or pass a release. Reported instead, alongside the gate.
+  block or pass a release. Reported instead: on the validation months the
+  given model costs €20,161 against €26,861 for the base-only model and
+  €90,058 with no model (MLflow runs `5dd52903…` and `8095b385…`).
 
 ## Consequences
 
@@ -74,5 +111,7 @@ against a change that quietly removes what the velocity features add.]
   with 2017 once its labels are complete) is a deliberate change with a new
   fingerprint and a new ADR, never a quiet edit (`card-fraud-holdout freeze`
   refuses to overwrite a fingerprint).
-- [FILL: one consequence you observed, e.g. the gate blocking a change you
-  believed was good]
+- Observed: the gate cannot separate the given model from the variant without
+  `credit_limit` (version 3, precision at capacity 0.1995, inside the given
+  model's interval); both pass. Choosing between them is not the gate's job.
+  [TO CONFIRM: your consequence. This one, or another you observed.]

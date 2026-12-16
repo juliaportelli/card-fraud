@@ -6,7 +6,7 @@ The model is watched on two clocks (Sessions 04 and 06). Everything on the
 
 Evidence: `card-fraud-drift` writes `evidence/drift_monthly.csv` and
 `evidence/drift_vs_recall.png` and records both in the MLflow experiment
-`card_fraud_monitoring` (run [FILL run ID]). It runs the frozen model
+`card_fraud_monitoring` (run `8bbb7dd8a4de4219866f93964c24e171`). It runs the frozen model
 (card_fraud version 1) and its threshold over 2016–2018 as if it were in
 production. Reference: January–October 2015, the training months.
 

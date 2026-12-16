@@ -1,8 +1,9 @@
-# Model card: card_fraud, version [FILL]
+# Model card: card_fraud, version 1
 
-Registered as `card_fraud` version [FILL] in MLflow (run [FILL run ID], commit
-[FILL]), serving as `champion` since [FILL date]. Attach this card to the
-version it describes:
+Registered as `card_fraud` version 1 in MLflow (run
+`5dd5290328864f1897167fec8d4e4469`, commit `8b370db`, clean tree), serving as
+`champion` since 15 December 2026. Attach this card to the version it
+describes:
 
     card-fraud-registry card <version> docs/model_card.md
 
@@ -31,9 +32,13 @@ version it describes:
 - **Training:** labelled transactions, January–October 2015: 773,262 rows,
   1,537 fraud. **Validation** (operating point): November–December 2015,
   156,962 rows, 652 fraud. **Frozen holdout** (gate): 2016, 932,762 rows,
-  2,448 fraud, SHA-256 [FILL].
-- **Fingerprints:** transactions [FILL `data_sha256_transactions` tag], labels
-  [FILL], as in `evidence/dataset_checksums.txt`.
+  2,448 fraud, SHA-256
+  `ad22f1c227f30f07bd1bbbad3a2ad52532cca0595b5199cce33187273b229b21`.
+- **Fingerprints (SHA-256):** `transactions_data.csv`
+  `26a5365ffa3423b41080989afcbeaa7f838d2cb504c21c6bf13471b2c13872d6`,
+  `train_fraud_labels.json`
+  `7f66b38200764f0c5658127f6fe8077fa2e520d1b93570548ce2347d685da1c8`, as in
+  `evidence/dataset_checksums.txt` and the run's tags.
 - **Inputs:** 19 features known at authorisation time: 14 from the transaction
   and the card's static record, 5 velocity features from the card's own
   history.
@@ -51,14 +56,24 @@ On the frozen 2016 holdout, at the analysts' capacity (k = 10,980 alerts):
 
 | Metric | This model | Base-only model | No skill |
 |---|---:|---:|---:|
-| Precision at capacity (gate metric) | 0.201 [FILL interval] | 0.174 | 0.0026 |
-| Recall at capacity | 0.901 | 0.781 | 0.012 |
-| AUPRC | 0.781 | 0.654 | 0.0026 |
+| Precision at capacity (gate metric) | 0.2008 (95 % interval 0.1932–0.2091) | 0.1741 | 0.0026 |
+| Recall at capacity | 0.9007 | 0.7810 | 0.0118 |
+| AUPRC | 0.7807 | 0.6544 | 0.0026 |
+
+Precision at capacity cannot exceed 2,448 frauds / 10,980 alerts = 0.223 on
+this holdout; the model reaches 90 % of that ceiling.
 
 - **Gate:** precision at capacity ≥ 0.174 and better than the base-only model
-  in the same run (ADR 0001). Passed: [FILL CI run link].
-- **Random split** (70/30, 2015–2016): [FILL]. Not used for any decision; it
-  shows how much a random split flatters the model.
+  in the same run (ADR 0001). Passed in CI on every push to `main`
+  (https://github.com/juliaportelli/card-fraud/actions, run "ci #2" and
+  later); a change that silently dropped refunds was stopped at data
+  validation (https://github.com/juliaportelli/card-fraud/pull/1). Gate run
+  in MLflow: `95a0a10b9a5b4761931c2799a5a0bc58`.
+- **Random split** (70/30, 2015–2016): recall at capacity 0.9594 and AUPRC
+  0.8583, against 0.9007 and 0.7807 forward in time (MLflow run
+  `767b46e44f9541f08be99146f5030c88`). Not used for any decision. 89.5 % of
+  its test frauds are on a card with fraud in its training rows, against
+  7.6 % forward in time (`evidence/card_overlap.json`).
 - **Operating point:** threshold 0.05, chosen on the validation months from a
   review cost of €3 and a false-decline cost of €15: €20,161 against €90,058
   with no model. Both costs are assumptions (task C3).
@@ -74,9 +89,13 @@ On the frozen 2016 holdout, at the analysts' capacity (k = 10,980 alerts):
   October 2017 no fraud was confirmed at all, so recall is undefined there,
   not zero.
 - **`credit_limit` may act as a card identifier** (3,711 cards in the window).
-  [FILL: result of the no-credit-limit run and your decision, task C1]
+  Without it (version 3, run `fc860cb7021a4470a4d16c8f0a61862c`): precision
+  at capacity 0.1995 (inside this model's interval), recall 0.8946, AUPRC
+  0.7734; on the validation months threshold 0.03, 15.8 alerts a day and
+  €19,709. Registered as `challenger`. [TO CONFIRM: your decision on C1, and
+  why.]
 - **Scores may not be calibrated probabilities:** the cost model assumes they
-  are. [FILL after task E2]
+  are. Not yet checked (project task E2).
 - **Tied timestamps:** 60,477 rows share a card and a timestamp. The velocity
   features depend on their order, which a test pins.
 - Synthetic data: real fraud is not 88 % precise on one merchant country.
@@ -94,14 +113,18 @@ backfilled recall. Evidence: `evidence/drift_monthly.csv`,
 
 ## Rollback
 
-- **Who may move `champion`:** the model owner [FILL name or role], with the
+- **Who may move `champion`:** the model owner (Julia Portelli), with the
   reason recorded in the registry version's description.
 - **How:** `make champion V=<previous version>`. This moves the alias and
   restarts the API, which loads the champion at start-up. No rebuild; about
   ten seconds.
 - **Check:** `curl localhost:8002/ready` names the version being served, and
   new rows in the `predictions` table carry it in `model_version`.
-- **Previous version:** [FILL] (tested on [FILL date]: [FILL what you saw])
+- **Tested on 15 December 2026:** `champion` moved from version 1 to version 3
+  and back with `make champion V=3` and `make champion V=1`. Each time the API
+  restarted in about a second without a rebuild, `/ready` named the new
+  version (`card_fraud/3`, then `card_fraud/1`), and the `predictions` table
+  stored rows from both versions.
 - **If the registry is down:** `/health` answers 200 and `/ready` 503 until
   MLflow is back; the API retries every 5 seconds.
 
