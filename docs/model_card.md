@@ -22,7 +22,19 @@ describes:
   Annex III point 5(b)); judging customers or staff.
 - **Regulatory position:** minimal risk under the EU AI Act; Annex III point
   5(b) excludes systems used to detect financial fraud. The card issuer is
-  both provider and deployer. [TO CONFIRM: GDPR Article 22 position, task E4]
+  both provider and deployer.
+- **GDPR Article 22 (task E4):** does not apply as the model is used. Article
+  22 covers decisions based *solely* on automated processing that have legal or
+  similarly significant effects on a person. Here the model only flags; an
+  analyst decides on every flagged transaction, so no decision about a
+  customer is solely automated. This holds on two conditions: the review is
+  meaningful (analysts have the authority and the information to overrule the
+  score, and do not simply confirm it), and the model never declines or holds
+  a payment by itself. If a later version auto-declined high scores, Article 22
+  would apply: it would need an exception under Article 22(2) and the
+  safeguards of Article 22(3), including the right to human intervention and to
+  contest the decision. The rest of the GDPR applies in any case: the model
+  processes personal data about cardholders.
 
 ## Data
 
@@ -92,8 +104,19 @@ this holdout; the model reaches 90 % of that ceiling.
   Without it (version 3, run `fc860cb7021a4470a4d16c8f0a61862c`): precision
   at capacity 0.1995 (inside this model's interval), recall 0.8946, AUPRC
   0.7734; on the validation months threshold 0.03, 15.8 alerts a day and
-  €19,709. Registered as `challenger`. [TO CONFIRM: your decision on C1, and
-  why.]
+  €19,709. Registered as `challenger`.
+  **Decision (task C1): keep `credit_limit`; version 1 stays `champion`, version
+  3 stays `challenger`.** Dropping it costs little (0.0013 of precision at
+  capacity, inside the interval), and on the forward holdout a card identifier
+  has little to remember: 92.4 % of the 2016 frauds are on cards with no fraud
+  in training (`evidence/card_overlap.json`), which is why removing it changes
+  so little. Switching is not free either: version 3's operating point is a
+  threshold of 0.03 (15.8 alerts a day), while the API serves 0.05, so a switch
+  needs a threshold change and its own ADR. The risk is recorded here rather
+  than ignored: the `no-credit-limit` variant is retrained and compared at
+  every retraining, and it becomes `champion` if it stays within the given
+  model's interval while a privacy review or a regulator asks for fewer card
+  attributes.
 - **Scores may not be calibrated probabilities:** the cost model assumes they
   are. Not yet checked (project task E2).
 - **Tied timestamps:** 60,477 rows share a card and a timestamp. The velocity
