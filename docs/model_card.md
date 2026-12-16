@@ -76,9 +76,9 @@ Precision at capacity cannot exceed 2,448 frauds / 10,980 alerts = 0.223 on
 this holdout; the model reaches 90 % of that ceiling.
 
 - **Gate:** precision at capacity ≥ 0.174 and better than the base-only model
-  in the same run (ADR 0001). Passed in CI on every push to `main`
-  (https://github.com/juliaportelli/card-fraud/actions, run "ci #2" and
-  later); a change that silently dropped refunds was stopped at data
+  in the same run (ADR 0001). Passes in CI, where it runs on every push and
+  pull request (https://github.com/juliaportelli/card-fraud/actions; first
+  passing run "ci #2", on commit `8b370db`); a change that silently dropped refunds was stopped at data
   validation (https://github.com/juliaportelli/card-fraud/pull/1). Gate run
   in MLflow: `95a0a10b9a5b4761931c2799a5a0bc58`.
 - **Random split** (70/30, 2015–2016): recall at capacity 0.9594 and AUPRC
@@ -129,9 +129,12 @@ See `docs/monitoring_plan.md`. Over 2016–2018 the inputs (channel, merchant
 region, amount) never drifted (PSI below 0.002), while the model went blind in
 2017: this was concept drift. The earliest signal was the alert volume, which
 fell from about 11 a day to 3.2 in January 2017; recall could only confirm the
-failure about a year later, once labels returned. The plan therefore watches
-alerts a day (both directions), the score PSI, confirmed fraud volume and
-backfilled recall. Evidence: `evidence/drift_monthly.csv`,
+failure about a year later, once labels returned. The plan therefore watches,
+among others: alerts a day (alarm below 4 a day for 14 days, or above the
+analysts' capacity of 30 for 3 days); confirmed fraud (alarm at 0 for 2
+months); and backfilled recall (alarm below 0.50 for 2 months). An alarm goes
+to the model owner; a retrain uses the most recent 6 months of labelled data.
+Evidence: `evidence/drift_monthly.csv`,
 `evidence/drift_vs_recall.png`, MLflow experiment `card_fraud_monitoring`.
 
 ## Rollback
@@ -139,13 +142,13 @@ backfilled recall. Evidence: `evidence/drift_monthly.csv`,
 - **Who may move `champion`:** the model owner (Julia Portelli), with the
   reason recorded in the registry version's description.
 - **How:** `make champion V=<previous version>`. This moves the alias and
-  restarts the API, which loads the champion at start-up. No rebuild; about
-  ten seconds.
+  restarts the API, which loads the champion at start-up. No rebuild: the
+  container restarts in about a second, and the API is ready within about ten.
 - **Check:** `curl localhost:8002/ready` names the version being served, and
   new rows in the `predictions` table carry it in `model_version`.
 - **Tested on 15 December 2026:** `champion` moved from version 1 to version 3
-  and back with `make champion V=3` and `make champion V=1`. Each time the API
-  restarted in about a second without a rebuild, `/ready` named the new
+  and back with `make champion V=3` and `make champion V=1`. Each time, within
+  ten seconds and without a rebuild, `/ready` named the new
   version (`card_fraud/3`, then `card_fraud/1`), and the `predictions` table
   stored rows from both versions.
 - **If the registry is down:** `/health` answers 200 and `/ready` 503 until
