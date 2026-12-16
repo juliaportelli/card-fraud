@@ -1,7 +1,7 @@
 # ADR 0001: Gate metric and threshold
 
-- **Status:** Proposed. [TO CONFIRM: change to "Accepted" once you agree with every line]
-- **Date:** [FILL: the day you accept it]
+- **Status:** Accepted
+- **Date:** 16 December 2026
 - **Decision owner:** Julia Portelli (model owner)
 - **Evidence:** `evidence/gate_holdout.json`, `evidence/gate_random.json`,
   `evidence/card_overlap.json`, `evidence/training_manifest.json`; MLflow
@@ -48,8 +48,10 @@ Two properties of the chosen metric, found while running it:
 Bootstrap 95 % interval for precision at capacity: **0.1932 to 0.2091**
 (1,000 resamples of the holdout). The base-only model's 0.1741 lies below the
 interval's lower bound, and the gap between the models (0.027) is wider than
-the interval (0.016). [TO CONFIRM: what this means for whether the gate can
-tell the two models apart.]
+the interval (0.016). The gate can therefore tell the two models apart: the
+given model's advantage is larger than the sampling noise of a holdout this
+size, so a candidate that fell back to base-only performance would fail for a
+real reason, not by chance.
 
 **Random split (notebook Trap 3, 70/30 of labelled 2015–2016 rows), for
 comparison only:**
@@ -66,8 +68,21 @@ capacity it does not, because each split has a different ceiling.
 `evidence/card_overlap.json`: 89.5 % of the random split's test frauds are on
 a card that also has fraud in its training rows (84.0 % within 7 days),
 against 7.6 % (0.0 %) for the forward split; 80 % of fraudulent cards have two
-or more frauds, with a median span of 0 days. [TO CONFIRM: your explanation of
-the gap, and what it means for the gate's choice of a forward holdout.]
+or more frauds, with a median span of 0 days.
+
+The gap has two causes. First, **fraud comes in same-day bursts on a card**: a
+random split cuts each burst in two, trains on part of it and tests on the
+rest, so the model is tested largely on cards it has already seen committing
+fraud. Recall is higher on seen cards in both splits (0.963 and 0.936) than on
+unseen ones (0.930 and 0.898); weighting the forward split's recall by the
+random split's mix of seen cards gives about 0.932, which accounts for about
+0.031 of the 0.058 gap. Second, **fraud patterns change over time**: even on
+unseen cards the random split scores higher (0.930 against 0.898), because its
+test rows come from the same months as its training rows. In production
+neither help exists: a burst is over within a day, while its labels arrive
+30–60 days later. The gate therefore uses the forward holdout, which tests
+the model as it would be used: on a later period, with no labels from the
+bursts it is scoring.
 
 ## Decision
 
@@ -85,15 +100,30 @@ conditions, both required:
 Today the two conditions coincide (floor 0.174, base-only 0.1741). They part
 when both models move together.
 
-[TO CONFIRM: why precision rather than recall at capacity, given that they
-move together; and why a fixed floor *and* a relative rule, rather than one of
-them. Suggested reasoning to check against your own view: the floor protects
-against a run where both models degrade together; the relative rule protects
-against a change that quietly removes what the velocity features add.]
+**Why precision rather than recall at capacity.** At a fixed k they rise and
+fall together, so the choice is about what the number means. Precision at
+capacity is what the analysts live with: the share of their 30 cases a day
+that turn out to be fraud. Its denominator is k, fixed by the team's capacity,
+so it means the same thing for every model and every holdout. Recall divides
+by the number of frauds in the period, which changes from period to period and
+can be zero (no fraud was confirmed from January to October 2017), so it is
+reported alongside the gate rather than used as the gate.
+
+**Why both rules.** Each guards against a different failure. The floor catches
+a run in which both models get worse together, for example after a data or
+code change that harms every feature: the relative rule alone would still pass
+the candidate, as long as it stayed ahead of an equally weakened base-only
+model. The relative rule catches a change that quietly removes what the
+velocity features add: a candidate that has lost its advantage can sit just
+above a fixed floor and still pass it.
 
 ## Rejected alternatives
 
-- **A fixed threshold only** (e.g. 0.19): [TO CONFIRM your reason]
+- **A fixed threshold only** (e.g. 0.19): any such number would be arbitrary,
+  with no business meaning. The base-only model gives the floor a meaning ("no
+  worse than the simpler model that needs no feature store"), and a fixed
+  number alone could not tell a candidate that lost its velocity features from
+  one that did not.
 - **Gating on expected cost** (€ per day at the chosen threshold): it is the
   number the business wants, but it rests on `FALSE_DECLINE_COST_EUR`, which
   nobody can measure well (task C3). Gating on it would let an assumption
@@ -113,5 +143,7 @@ against a change that quietly removes what the velocity features add.]
   refuses to overwrite a fingerprint).
 - Observed: the gate cannot separate the given model from the variant without
   `credit_limit` (version 3, precision at capacity 0.1995, inside the given
-  model's interval); both pass. Choosing between them is not the gate's job.
-  [TO CONFIRM: your consequence. This one, or another you observed.]
+  model's interval); both pass. The gate answers "may this model ship?", not
+  "which model is better?". The choice between them, a small and statistically
+  insignificant loss against removing a feature that can identify a card,
+  stays with the model owner and is recorded in the model card (task C1).
