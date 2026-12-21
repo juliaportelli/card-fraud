@@ -45,6 +45,7 @@ showed, so that it would have fired in 2017 but not in 2016.
 | Now | PSI of channel, region, amount | 0.10 | 0.25 | kept as a cheap check, but they did **not** move in 2017 (below 0.002 throughout) |
 | Later | Confirmed fraud a month | below 100 | 0 for 2 months | 2016: 121–313 a month; 2017: zero for ten months |
 | Later | Recall at threshold, labels complete | below 0.60 | below 0.50 for 2 months | 2016: 0.69–0.76; November and December 2017: 0.03 and 0 |
+| Now | Override rate: share of flags analysts clear as legitimate (rolling 2 weeks) | below 20 % | below 10 % for 2 weeks | in 2016 about 36 % of flagged transactions were legitimate, so analysts who genuinely review clear roughly a third; near zero suggests flags are confirmed without review, which would break the GDPR Article 22 condition. Needs each analyst's decision stored beside its prediction |
 
 ## What this plan would have caught in 2017
 
@@ -61,7 +62,7 @@ signal and about fourteen months before recall could confirm the failure.
 ## Retraining trigger
 
 An alert-volume alarm does not retrain anything by itself: it goes to the model
-owner, who investigates. Retraining starts when a label-based alarm (confirmed
+owner and the engineer on call; the owner investigates. Retraining starts when a label-based alarm (confirmed
 fraud or recall) confirms the failure, and uses the **most recent 6 months of
 labelled data**, so that the model follows the new fraud pattern rather than
 averaging it with the old one.
